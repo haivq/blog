@@ -1,10 +1,11 @@
 ---
 title: "Cài Project Quay 3.18 làm Container Registry cho Homelab với Podman và S3"
 author: "Aperture"
-date: 2026-09-19T15:00:00+07:00
+date: "2026-09-19T15:00:00+07:00"
 categories:
     - Quay
     - Registry
+    - Docker
     - Kubernetes
     - OpenShift
     - Disconnected
@@ -31,6 +32,7 @@ tags:
     - infrastructure
     - experience
     - homelab
+    - docker
 cover: "/posts/project-quay-homelab/cover.png"
 images:
     - "/posts/project-quay-homelab/cover.png"
@@ -372,11 +374,11 @@ FEATURE_USER_CREATION: false
 ROBOTS_DISALLOW: true
 
 # Bật các tính năng cần thiết lên phục vụ cho việc mirror image
+FEATURE_SUPERUSER_FULL_ACCESS: true
 CREATE_NAMESPACE_ON_PUSH: true
 CREATE_PRIVATE_REPO_ON_PUSH: true
 FEATURE_EXTENDED_REPOSITORY_NAMES: true
 FEATURE_GENERAL_OCI_SUPPORT: true
-FEATURE_SUPERUSER_FULL_ACCESS: true
 
 # Điều chỉnh một số cấu hình để giảm tải cho Quay và ổ cứng
 CLEAN_BLOB_UPLOAD_FOLDER: true
