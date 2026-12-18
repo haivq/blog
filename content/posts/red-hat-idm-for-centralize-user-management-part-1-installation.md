@@ -198,13 +198,13 @@ ipa-healthcheck
 
 ### Bước 5: Truy cập IdM
 
-Sau khi hoàn thành cài đặt, truy cập IdM qua địa chỉ đã chọn (ví dụ https://idm.haivq.local/ipa/ui/). Nhập username `admin` và password bạn đã điền ở trên để đăng nhập vài IdM.
+Sau khi hoàn thành cài đặt, truy cập IdM qua địa chỉ đã chọn (ví dụ `https://idm.haivq.local/ipa/ui/`). Nhập username `admin` và password bạn đã điền ở trên để đăng nhập vài IdM.
 
 Vậy là bạn đã cài đặt xong IdM.
 
-# Một số best practice nên làm ngay sau khi cài đặt
+# Một số common practice nên làm ngay sau khi cài đặt
 
-Các best practice ở đây đều không bắt buộc, nhưng khi đã tích hợp một hệ thống quản lý tập trung như IdM, thì đây luôn là target tấn công đầu tiên của cả hạ tầng. Vậy nên có thói quen cài đặt các best practice là một việc tốt.
+Các common practice ở đây đều không bắt buộc, nhưng khi đã tích hợp một hệ thống quản lý tập trung như IdM, thì đây luôn là target tấn công đầu tiên của cả hạ tầng. Vậy nên có thói quen cài đặt các best practice là một việc tốt.
 
 ## Tắt `allow_all` HBAC rule
 
