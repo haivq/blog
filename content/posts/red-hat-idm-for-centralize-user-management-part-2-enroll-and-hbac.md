@@ -1,0 +1,260 @@
+---
+title: "Red Hat Identity Management trong môi trường Homelab - Phần 2: Đăng kí máy và cài đặt quyền truy cập"
+author: "Aperture"
+date: 2026-12-12T15:00:00+07:00
+categories:
+  - HBAC
+  - IdM
+  - Red Hat
+  - RHEL
+  - FreeIPA
+  - Day 2
+  - Experience
+  - Operation
+tags:
+  - hbac
+  - idm
+  - ipa
+  - free-ipa
+  - 389-ds
+  - redhat
+  - rhel
+  - operation
+  - day-2
+cover: "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
+images:
+  - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
+draft: true
+---
+
+# Tiếp tục câu chuyện
+
+Vậy là ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation), tôi đã hướng dẫn bạn cài đặt nhanh một server IdM lên hạ tầng homelab với mục tiêu lấy nó làm server quản lý user tập trung cho các máy chủ lẫn dịch vụ. Nội dung bài viết này sẽ tập trung vào việc vận hành IdM, với 2 chủ đề đầu tiên là cấu hình đăng ký máy vào IdM và thiết lập quyền truy cập máy thông qua HBAC.
+
+> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là
+>
+> Server: idm.haivq.local
+> Domain: haivq.local
+> Realm: HAIVQ.LOCAL
+
+# Chủ đề 1: Enroll host vào IdM
+
+## Cấu hình trước khi cài đặt
+
+Yêu cầu về phía client sẽ không nhiều như phía server. Tham khảo những yêu cầu dưới đây:
+
+  - Bất kì bản Linux nào cài đặt được `ipa-client`, tức không chỉ RHEL hay [Fedora](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) mà có cả gồm [Ubuntu](https://manpages.ubuntu.com/manpages/resolute/man1/ipa-client-install.1.html) hay [Debian](https://manpages.debian.org/unstable/freeipa-client/ipa-client-install.1.en.html).
+  - Kết nối tới DNS server tập trung, cùng DNS server mà IdM server đã kết nối tới, để `ipa-client` tự động phát hiện server IdM.
+  - Mở các cổng để kết nối tới IdM server, tương ứng với các port đã mở của IdM Server. Nếu bạn đặt rule `firewalld` hay firewall rule ở các thiết bị firewall khác để chặn egress traffic ở các cổng này, vui lòng điều chỉnh:
+    - 80, 443 - TCP: Kết nối tới API cho IdM
+    - 389, 636 - TCP: Kết nối tới LDAP 
+    - 88, 464 - TCP/UDP: Kết nối tới Kerberos
+
+## Lưu ý về hostname của client
+
+Trong trường hợp enroll máy vào IdM, việc có hostname không chỉ có tác dụng để phân biệt/quản lý/tiện lợi, mà IdM còn yêu cầu hostname phải là unique để định danh. Việc để 2 máy (với 2 IP khác nhau) mà để trùng 1 hostname, thì IdM sẽ coi cả hai là một và có thể gây ra những trục trặc không đáng có. Vậy nên trước khi cài đặt, tôi cũng kiểm tra và sửa (nếu cần) hostname của server trước, và tạo 2 record `A` và `PTR` tương ứng. Giả sử tôi đặt hostname của máy là `home-server-2.haivq.local` ở IP `192.168.1.47`, lúc này tôi sẽ tạo 2 record `A` và `PTR` như sau:
+
+```
+home-server-2.haivq.local A 192.168.1.47
+47.1.168.192.in-addr.arpa PTR home-server-2.haivq.local
+```
+
+> Note: IdM sẽ yêu cầu hostname phải là FQDN, giả sử như tên server là `home-server-2` thì bắt buộc tên phải là `home-server-2.haivq.local` chứ không thể cụt lủn mỗi tên server.
+
+### Cài đặt package
+
+Dùng lệnh sau để cài đặt `ipa-client`
+
+```bash
+# Cho RHEL
+sudo yum install ipa-client
+
+# Cho Fedora/CentOS
+sudo yum install freeipa-client
+
+# Cho Debian/Ubuntu
+sudo apt-get install freeipa-client
+```
+
+### Enroll máy vào IdM
+
+Sau khi cài đặt xong `ipa-client`, bắt đầu enroll máy vào trong IdM bằng lệnh sau:
+
+```bash
+sudo ipa-client-install --mkhomedir
+```
+
+Nếu bạn đã config DNS chuẩn, thì `ipa-client` sẽ tự động nhận ra các máy IdM. Nội dung như sau sẽ hiện ra:
+
+```
+Client hostname: home-server-2.haivq.local
+Realm: HAIVQ.LOCAL
+DNS Domain: haivq.local
+IPA Server: idm.haivq.local
+BaseDN: dc=haivq,dc=local
+
+Continue to configure the system with these values? [no]:
+```
+
+Nếu các thông tin này đã chuẩn xác, gõ `yes`. Lúc này installer sẽ đòi password để enroll máy. Bạn có thể dùng account `admin` để enroll máy:
+
+```
+User authorized to enroll computers: admin
+Password for admin@HAIVQ.LOCAL:
+```
+
+Sau khi nhập xong, đợi một lúc cho installer hoàn thành công việc của mình. Vậy là bạn đã enroll thành công một máy RHEL lên IdM, và bạn có thể lên giao diện của IdM và truy cập **Identity > Hosts** để xem danh sách máy.
+
+# Chủ đề 2: Access control trên IdM
+
+Vậy là bạn đã enroll được một vài máy vào IdM rồi. Nếu bạn đã thử táy máy và tạo một user và thử đăng nhập thông qua `ssh`, trong trường hợp bạn chưa tắt HBAC rule `allow_all` đi thì chắc bạn cũng đã hiểu rằng giờ đây 1 user có thể đăng nhập vào tất cả các máy với IdM làm người trung gian. Giờ việc tiếp theo cần phải xử lý chính là cấu hình phân quyền cho người dùng, để đảm bảo một người không bị cấp quá nhiều quyền, tạo cơ hội cho họ chọc ngoáy phá phách hay tạo vector cho hacker tấn công.
+
+Để phân quyền truy cập vào host, chúng ta sẽ dựa vào tính năng [Host-based access control (HBAC) rule](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_host_based_access_control_rules). Về cơ bản một HBAC rule sẽ hiểu như sau:
+
+```mermaid
+---
+title: "HBAC Rule"
+---
+flowchart LR
+    users["`User/User Group
+*Ví dụ: user **haivq**, group **homelabmembers***`"]
+
+    service("`Service/Service Group
+*Ví dụ: **sshd**, **cockpit**, **ftp***`")
+
+    hosts(["`Host/Host Group
+*Ví dụ: Host **home-server-1**, host group **jellyfin-servers***`"])
+
+    users -->|được phép dùng| service
+    service -->|để đăng nhập vào| hosts
+```
+
+Nhưng quyền truy cập thôi thì không đủ, một user nhiều khi sẽ cần phải được cấp quyền `sudo` nữa thì họ mới chạy được các công việc như `chmod`, `chown`, `systemctl`, vân vân. Để phục vụ mục đích này, IdM cũng cung cấp tính năng `sudo` rule. Về ý tưởng sẽ gần như HBAC rule ở trên:
+
+```mermaid
+---
+title: "sudo rule"
+---
+flowchart LR
+    users["`User/User Group
+*Ví dụ: user **haivq**, group **homelabmembers***`"]
+
+    hosts(["`Host/Host Group
+*Ví dụ: host **home-server-1**, host group **jellyfin-servers***`"])
+
+    commands["`Sudo Command/Command Group
+*Ví dụ: **/usr/bin/systemctl**, **/usr/bin/journalctl***`"]
+
+    runas("`RunAs User/Group
+*Ví dụ: **root**, **postgres**, **jellyfin***`")
+
+    users -->|trên các máy| hosts
+    hosts -->|được phép thực thi| commands
+    commands -->|dưới danh tính của| runas
+```
+
+## Khởi tạo Host Group và User Group
+
+### Ví dụ môi trường
+
+Như mô tả ở trên, ta có thể hoàn toàn phân quyền trực tiếp cho 1 user truy cập vào một loạt máy, nhưng để dễ quản lý, ta sẽ nhóm các user và host lại thành các nhóm, và HBAC/`sudo` rule sẽ là chất keo để liên kết chúng lại với nhau. Để dễ liên tưởng tôi sẽ lấy ví dụ đơn giản như sau:
+
+**Về phía user:**
+- Group `sys-admins` là System admin, có quyền truy cập mọi server
+- Group `db-admins` là Database admin, chuyên trách quản lý và tối ưu database
+- Group `app-devs` là App Developer, chủ yếu là dev apps
+- Group `app-lead-devs` cũng là App Developer nhưng có quyền access vào production để thao tác
+
+**Về phía server:**
+- Host Group `dev-servers` gồm tất cả server dev, tức là bao gồm database, apps, redis và rabbitmq
+- Host Group `prod-postgres-servers`, `prod-rabbit-servers`, `prod-redis-servers`, `prod-haproxy-servers` và `prod-app-servers` gồm tất cả server tương ứng với tên nhóm
+
+Ta có thể phân chia như sau:
+- Tất cả mọi người đều có thể truy cập và toàn quyền sửa đồi các server `dev-servers`.
+- Group `sys-admins` có toàn quyền truy cập và chạy tất cả các lệnh tất cả các server.
+- Group `db-admins` có thể truy cập và nhóm `dev-servers`, `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` cho trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl --user postgres restart postgres` hoặc `psql`
+- Group `app-lead-devs` được truy cập vào `prod-app-servers` và `prod-rabbit-servers` và tương tác với `systemctl` để deploy, restart app và check status của app nếu cần
+
+Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user thừa kế quyền truy cập của nhau. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
+
+- Tạo group `app-lead-devs` sẽ là group con của `app-devs`, thừa kế toàn bộ quyền của group cha.
+- Thêm 1 group cha lớn tên là `project-members`, chứa toàn bộ các group `sys-admins`, `db-admins`, `app-devs`. Không cần phải chứa `app-lead-devs` nữa vì group này đã là con của `app-devs`.
+
+### Thiết lập HBAC và `sudo` rule
+
+Đầu tiên ta phải tạo trước các HBAC Service Groups.
+
+- Service group `common`: gồm các command `cockpit`, `sshd`
+- Service group `admin`: gồm các command `sudo`, `sudo-i`
+
+Lúc này ta có thể tạo các rule HBAC như sau:
+
+| Tên                                           | User group        | Host group                                    | Service group     |
+|-----------------------------------------------|-------------------|-----------------------------------------------|-------------------|
+| `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`          |
+| `allow_sys_admins_access_all_servers`         | `sys-admins`      | Tất cả host group                             | `common`, `admin` |
+| `allow_db_admins_access_prod_db_servers`      | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` | `common`, `admin` |
+| `allow_app_lead_devs_access_prod_app_servers` | `app-lead-admins` | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
+
+Tương tự, ta cũng sẽ setup các `sudo` rule nhưng để cho đơn giản, chúng ta tạm thời cho phép `sudo` cho tất cả các command và `run as` anyone: 
+
+| Tên                                         | User group        | Host group                                    |
+|---------------------------------------------|-------------------|-----------------------------------------------|
+| `allow_project_members_sudo_dev_servers`    | `project-members` | `dev-servers`                                 |
+| `allow_sys_admins_sudo_all_servers`         | `sys-admins`      | Tất cả host group                             |
+| `allow_db_admins_sudo_db_servers`           | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` |
+| `allow_app_lead_devs_sudo_prod_app_servers` | `app-lead-admins` | `prod-app-servers`, `prod-rabbit-servers`     |
+
+Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ không thể tự dưng `ssh` vào bất kì server nào và chọc phá hệ thống, hay một app developer intern có thể `ssh` vào database production để drop mất schema trong PostgreSQL.
+
+Để tổng hợp lại, ta có minh hoạ sau về tương tác giữa user group, HBAC/`sudo` rule và host groups:
+
+```mermaid
+block
+    columns 5
+
+    user_col["User group"] space policy_col["Chính sách IdM"] space host_col["Host group"]
+
+    members["project-members"] space dev_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space dev["dev-servers"]
+
+    sys["sys-admins"] space sys_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space all_hosts["Tất cả host group trong dự án"]
+
+    db["db-admins"] space db_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space prod_db["prod-postgres-servers, prod-redis-servers"]
+
+    lead["app-lead-devs"] space app_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space prod_app["prod-app-servers, prod-rabbit-servers"]
+
+    members --> dev_policy
+    dev_policy --> dev
+    sys --> sys_policy
+    sys_policy --> all_hosts
+    db --> db_policy
+    db_policy --> prod_db
+    lead --> app_policy
+    app_policy --> prod_app
+```
+
+Để tránh bài viết trở nên dài dòng, bạn vui lòng đọc tài liệu sau để tạo các đối tượng trong bài viết trên UI:
+  - Tạo user: [Manage user accounts using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_accounts_using_the_idm_web_ui#adding-users-in-the-web-ui)
+  - Tạo user group: [Manage user groups in IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_groups_in_idm_web_ui#adding-a-user-group-using-idm-web-ui)
+  - Tạo host group: [Manage host groups using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_host_groups_using_the_idm_web_ui#creating-host-groups-in-the-idm-web-ui)
+  - Tạo HBAC rule: [Configure host-based access control by using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_hbac_rules_in_an_idm_domain_using_the_webui#creating-hbac-rules-in-the-idm-webui)
+  - Quản lý `sudo` rule: [Manage sudo rules in IdM](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-manage_sudo_rules_in_idm)
+
+# Tổng kết phần 2
+
+Thông qua bài viết này, mong là bạn đã hiểu phần nào về đăng kí máy và phân quyền tài khoản trên IdM. Phần tiếp theo tôi sẽ đề cập tới các chủ đề sau:
+
+- Quản lý certification tập trung
+- Tích hợp đăng nhập sử dụng LDAP và Kerberos cho các ứng dụng ngoại vi
+
+# Tài liệu tham khảo
+
+- [Identity Management in Red Hat Enterprise Linux | Red Hat Documentation](https://access.redhat.com/products/red-hat-identity-management/) / [archive](https://web.archive.org/web/20261123063159/https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/plan-overview_of_idm_and_access_control_in_rhel)
+  - [Prepare the system for IdM client installation](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/install-preparing_the_system_for_idm_client_installation) 
+  - [Configure host-based access control rules](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_host_based_access_control_rules)
+  - [Manage user accounts using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_accounts_using_the_idm_web_ui#adding-users-in-the-web-ui)
+  - [Manage user groups in IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_groups_in_idm_web_ui#adding-a-user-group-using-idm-web-ui)
+  - [Manage host groups using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_host_groups_using_the_idm_web_ui#creating-host-groups-in-the-idm-web-ui)
+  - [Configure host-based access control by using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_hbac_rules_in_an_idm_domain_using_the_webui#creating-hbac-rules-in-the-idm-webui)
+  - [Manage sudo rules in IdM](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-manage_sudo_rules_in_idm)
+

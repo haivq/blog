@@ -1,0 +1,208 @@
+---
+title: "Red Hat Identity Management trong môi trường Homelab - Phần 2: Đăng kí máy và cài đặt quyền truy cập"
+author: "Aperture"
+date: 2026-11-20T15:00:00+07:00
+categories:
+  - LDAP
+  - Certificate
+  - IdM
+  - Red Hat
+  - RHEL
+  - FreeIPA
+  - Day 2
+  - Experience
+  - Operation
+tags:
+  - ldap
+  - certificate
+  - ca
+  - cert-manager
+  - acme
+  - idm
+  - ipa
+  - free-ipa
+  - 389-ds
+  - redhat
+  - rhel
+  - operation
+  - day-2
+cover: "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
+images:
+  - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
+draft: true
+---
+
+
+# Chủ đề 3: Quản lý certificate trên IdM
+
+Như đã đề cập từ phần trước, IdM có thể được sử dụng làm PKI cho toàn bộ hạ tầng. Chúng ta có thể issue ra certificate dựa vào CLI/UI của IdM, hoặc dựa vào tính năng ACME để tự động issue và renew certificate.
+
+Trong bài viết này, tôi sẽ tập trung vào `cert-manager`. Bạn có thể tìm đọc tài liệu tạo certificate thủ công tại:
+
+## Issue certificate dựa vào `cert-manager` và ACME
+
+Nếu bạn có nhiều workload cần sử dụng tới certificate, không gì tuyệt vời hơn việc có thể tự động hoá việc generate certificate. Ta có thể sử dụng [`certbot`](https://certbot.eff.org) cho Linux và `cert-manager` cho OpenShift/Kubernetes để tự động renew certificate thông qua ACME của IdM. Bài viết này sẽ cover cho `cert-manager` cung cấp certificate cho OpenShift/Kubernetes.
+
+### Bước 1: Cài đặt `cert-manager`
+
+Tôi sẽ không đi quá sâu vào việc cài đặt `cert-manager`. Tham khảo tài liệu sau để cài đặt:
+
+- [Cài đặt sử dụng `kubectl`](https://cert-manager.io/docs/installation/kubectl/) hoặc [sử dụng Helm](https://cert-manager.io/docs/installation/helm/) dùng cho k8s nói chung (bao gồm cả OpenShift).
+- Riêng với OpenShift, khuyến nghị cài đặt `cert-manager` operator thay vì cài `cert-manager` community: 
+    - [Cài đặt operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-operator-install)
+    - [Khởi tạo `CertManager` CR](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-customizing-api-fields)
+
+### Bước 2: Trust CA của IdM
+
+Nếu không trust CA của IdM thì mặc định tất cả các `k8s` distro sẽ không thể gọi vào IdM được với lỗi `x509`. Bắt buộc phải cấu hình cho cụm k8s trust lấy CA của IdM. Sẽ có vài cách cách để cấu hình trust CA cho `cert-manager` như sau:
+
+- Cấu hình trực tiếp trong `ClusterIssuer`/`Issuer`, mỗi lần tạo `ClusterIssuer`/`Issuer` mới là sẽ phải cấu hình lại. Phương pháp này rất tiện nếu bạn chỉ tạo một cái `ClusterIssuer` chung cho toàn bộ cluster.
+- Với OpenShift, nếu bạn cài đặt `cert-manager` operator, có thể inject CA bằng cách tạo ConfigMap và truyền vào trong `CertManager` CR:
+    - Nếu bạn đã trust CA của IdM cho toàn bộ cluster trong proxy CA bundle, thì dùng [hướng dẫn này để tận dụng CA bundle đó](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-proxy-support_cert-manager-operator-proxy)
+
+Trong bài viết này, tôi sẽ đề cập đến việc cài đặt CA cho `ClusterIssuer`.
+
+### Bước 3: Tạo `ClusterIssuer`/`Issuer` kết nối tới ACME server của IdM
+
+Nếu bạn không dùng OpenShift hoặc không đi theo hướng inject CA vào `CertManager` CR, thì bước này sẽ hướng dẫn bạn tạo `ClusterIssuer` chứa CA để `cert-manager` có thể gọi vào IdM.
+
+Để lấy được CA, truy cập URL chứa CA public của IdM, tạo bởi IdM server domain và đường dẫn `/ipa/config/ca.crt`. Từ ví dụ ở trên, URL tới file CA là `https://idm.haivq.local/ipa/config/ca.crt`. Ta tải file này xuống rồi base64 để tiện đưa vào `ClusterIssuer`:
+
+```bash
+curl https://idm.haivq.local/ipa/config/ca.crt | base64
+```
+
+Giờ ta có thể [tạo `ClusterIssuer`](https://cert-manager.io/docs/configuration/acme/http01/) với nội dung như sau:
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ipa-acme
+spec:
+  acme:
+    server: https://ipa-ca.haivq.local/acme/directory
+    caBundle: "<nội dung file CA đã base64 ở trên>"
+    privateKeySecretRef:
+      name: ipa-acme-account-key
+    solvers:
+      - http01:
+            ingress:
+                ingressClassName: traefik # lưu ý, tôi sử dụng traefik làm ingress. Nếu bạn sử dụng ingress provider khác, thay thế ingress class vào đây
+```
+
+Sau khi apply `ClusterIssuer` ở trên, ta describe ra để lấy trạng thái dùng lệnh sau:
+
+```bash
+kubectl describe clusterissuer ipa-acme
+```
+
+Nếu trạng thái của `ClusterIssuer` trông như sau tức là việc tạo đã thành công:
+
+```
+Status:
+  Acme:
+    Last Private Key Hash:  6WlsbrZYV+GIens6DG0e7sirn5Z5U/nAemiSfsYmJe0=
+    Uri:                    https://idm.haivq.local/acme/acct/IGL-libZUXbrSakjM5k0k4ZhInDxGQqUohUDhhczmsk
+  Conditions:
+    Last Transition Time:  2026-11-18T16:42:13Z
+    Message:               The ACME account was registered with the ACME server
+    Observed Generation:   1
+    Reason:                ACMEAccountRegistered
+    Status:                True
+    Type:                  Ready
+```
+
+Giờ muốn ingress tự động lấy certificate từ IdM, bạn có thể theo [hướng dẫn này](https://cert-manager.io/docs/usage/ingress/) để `cert-manager` thực hiện công việc của mình.
+
+# Chủ đề 4: Tích hợp LDAP để làm user provider cho các dịch vụ khác
+
+Vì lõi bên trong của IdM là một Directory Server, bất kì ứng dụng nào có thể kết nối tới IdM thông qua LDAP có thể lấy được danh sách user chứa trong đó. Nhờ vậy thay vì mỗi một ứng dụng ta phải tạo user/password riêng rồi mỗi nơi đổi password một lần, thì chỉ cần tạo user ở trên IdM là tất cả các ứng dụng khác đều tận dụng được thông tin này. Tính năng này rất tiện lợi trong việc quản lý user tập trung và giúp bạn tiết kiệm thời gian và công sức quản lý người dùng ở nhiều ứng dụng khác nhau.
+
+Như ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation.md), anonymous user không thể truy cập vào Directory Server của IdM để lấy danh sách user được nữa. Bạn bắt buộc phải cấp một system account cho dịch vụ khác để truy cập danh sách user.
+
+Giả sử tôi muốn dùng danh sách user trên IdM để làm user trên máy NAS Synology, tôi sẽ sử dụng các command sau để tạo system account:
+
+```bash
+ipa sysaccount-add synology-nas-ldap-bind \
+  --desc="DSM LDAP bind for IdM user and group lookups" \
+  --random # tự sinh password
+```
+
+Sau khi tạo xong system account, tôi sẽ lấy thông tin của account này để dùng cho việc LDAP binding trên NAS:
+
+```bash
+ipa sysaccount-show synology-nas-ldap-bind --all
+```
+
+Kết quả sẽ như sau:
+```
+dn: uid=synology-nas-ldap-bind,cn=sysaccounts,cn=etc,dc=haivq,dc=local
+System account ID: nas-bind
+Description: DSM LDAP bind for IdM user and group lookups
+Account disabled: False
+Password: True
+objectclass: account, simplesecurityobject, top, nsMemberOf
+privileged: False
+```
+
+Giờ bạn có thể sử dụng thông tin này để kết nối ứng dụng vào IdM.
+
+> Lưu ý: System account có quyền hạn rất giới hạn, bạn sẽ không thể làm gì ngoài đọc các thông tin của User/Group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Giả sử người dùng muốn đổi mật khẩu, họ bắt buộc phải truy cập vào IdM để đổi.
+>
+> Link đổi mật khẩu của IdM (theo ví dụ) là: `https://idm.haivq.local/ipa/ui/reset_password.html`
+
+# Chủ đề 5: Tích hợp Kerberos để làm authentication server cho các dịch vu khác
+
+Sẽ có nhiều trường hợp ứng dụng sẽ chỉ sử dụng LDAP để lấy danh sách user, còn khi auth sẽ vòng qua Kerberos (mặc định RHEL khi đăng kí vào IdM cũng sẽ sử dụng Kerberos để auth). Ta có thể tận dụng tính năng Kerberos này cho các ứng dụng cần nó. Một số ví dụ tiêu biểu chính là Kerberos cho server Samba trên Synology.
+
+Để sinh cấu hình dịch vụ và sinh Kerberos keytab, có thể truy cập [link sau để cấu hình trên Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_kerberos_authentication_indicator_policies#associating-authentication-indicators-with-an-idm-service-using-idm-web-ui), hoặc bạn có thể sử dụng CLI theo ví dụ như sau (ví dụ tôi muốn cấu hình Kerberos cho Samba server):
+
+```bash
+# Đăng kí dịch vụ mới lên IdM
+ipa service-add cifs/nas.haivq.com 
+
+# Sinh keytab để ứng dụng sử dụng
+ipa-getkeytab -k /tmp/cifs_nas_synology.keytab -p cifs/nas.haivq.com 
+```
+
+Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, giờ bạn có thể đăng nhập vào Samba bằng user/password trên LDAP.
+
+## Đặc biệt: Cấu hình Kerberos cho Windows
+
+OK giờ bạn đã cấu hình Kerberos vào NAS, và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình hướng dẫn cho Windows hiểu địa chỉ của Kerberos ở đâu, auth qua địa chỉ nào thì mới lấy được Kerberos ticket.
+
+> Lưu ý: Chỉ có thể sử dụng Kerberos để sử dụng các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
+
+Để cấu hình Kerberos cho Windows, hãy chạy các lệnh sau trong Admin terminal (sửa thông tin theo server IdM):
+
+```powershell
+ksetup /setrealm HAIVQ.LOCAL
+
+ksetup /addkdc HAIVQ.LOCAL ipa.haivq.local
+
+ksetup /addkpasswd HAIVQ.LOCAL ipa.haivq.local
+```
+
+Sau khi cài đặt xong, mở một cửa sổ terminal và login thử như sau:
+```powershel
+runas /netonly /user:haivu@HAIVQ.LOCAL powershell.exe
+```
+
+Khi cửa sổ PowerShell mới mở ra, chạy lệnh sau để kiểm tra có lấy được thông tin service Samba trên IdM:
+```powershell
+klist get cifs/nas.haivq.local
+
+net view \\nas.haivq.local
+```
+
+Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server Samba.
+
+> Lưu ý rằng user phải là `username@REALM` chứ không thể dùng mỗi `username`
+
+# Tổng kết
+
+Đây là bài viết cuối trong chuỗi 3 bài viết tích hợp IdM. Mong bài viết của tôi có thể giúp bạn hiểu về sản phẩm IdM/FreeIPA và tận dụng tối đa giải pháp quản lý user và certificate tập trung.
+
+- [Identity Management in Red Hat Enterprise Linux | Red Hat Documentation](https://access.redhat.com/products/red-hat-identity-management/) / [archive](https://web.archive.org/web/20261123063159/https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/plan-overview_of_idm_and_access_control_in_rhel)
+  - <đang bổ sung>
