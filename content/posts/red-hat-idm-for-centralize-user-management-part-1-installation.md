@@ -143,7 +143,7 @@ Cài đặt hostname của IdM server cho trùng với hostname của server hos
 >
 >```
 >home-server-2.haivq.local A 192.168.1.38
->38s.1.168.192.in-addr.arpa PTR home-server-2.haivq.local
+>38.1.168.192.in-addr.arpa PTR home-server-2.haivq.local
 >```
 
 ### Bước 4: Cài đặt IdM
