@@ -32,7 +32,6 @@ tags:
 cover: "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
 images:
   - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
-draft: true
 ---
 
 
