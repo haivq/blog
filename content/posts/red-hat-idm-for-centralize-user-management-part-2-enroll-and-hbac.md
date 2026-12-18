@@ -21,10 +21,9 @@ tags:
   - rhel
   - operation
   - day-2
-cover: "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
-images:
-  - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
-draft: true
+# cover: "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
+# images:
+#   - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
 ---
 
 # Tiếp tục câu chuyện
