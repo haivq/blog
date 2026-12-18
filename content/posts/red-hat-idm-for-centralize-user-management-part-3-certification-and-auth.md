@@ -1,7 +1,7 @@
 ---
 title: "Red Hat Identity Management trong môi trường Homelab - Phần 3: Cấu hình ACME, LDAP và Kerberos cho các dịch vụ khác"
 author: "Aperture"
-date: 2026-11-20T15:00:00+07:00
+date: 2026-12-18T15:00:00+07:00
 categories:
   - LDAP
   - Certificate
