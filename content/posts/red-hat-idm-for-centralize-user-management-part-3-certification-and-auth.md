@@ -34,12 +34,27 @@ tags:
 #   - "/posts/red-hat-idm-for-centralize-user-management-part-2-day-2/cover.png"
 ---
 
+# Tiếp tục chủ đề còn dang dở
+
+Okay vậy là chúng ta đã cài đăt xong IdM ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation) và đăng kí kèm theo cài đặt phân quyền người dùng ở [phần 2](/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac), giờ để tận dụng tối đa các tính năng của IdM, hãy đi tới chủ đề tích hợp IdM vào các ứng dụng ngoại vi. Hai ứng dụng mà tôi thấy hay gặp và hay ho nhất của mà IdM cung cấp chính là:
+  - **Tập trung cấp phát certificate tại một nơi, miễn phí, đơn giản:** Không còn tình trạng phải tự self-signed CA và self-signed certificate cho mỗi ứng dụng nữa, tất cả những gì bạn cần làm là chuẩn bị một file [CSR](https://www.globalsign.com/en/blog/what-is-a-certificate-signing-request-csr) để request certificate từ IdM và cả hệ thống chỉ cần trust CA của IdM mà thôi. Tiện lợi hơn nữa, tận dụng tính năng ACME đã có của IdM, thậm chí chúng ta không cần phải can thiệp vào quá trình sinh certificate nữa luôn mà có thể tự động hoá công việc này thông qua [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/)
+  - **Tận dụng danh sách user đã có để 1 tài khoản có thể đăng nhập vào tất cả các dịch vụ:** Thông qua LDAP và Kerberos, không còn tình trạng 10 user cho 10 ứng dụng nữa. Nếu bạn cài đặt SSO như [Keycloak](https://www.keycloak.org/) thì có thể tận dụng user database của IdM để làm SSO cho nhiều ứng dụng hơn nữa, chứ không chỉ các ứng dụng hỗ trợ LDAP hay Kerberos
+
+> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là
+>
+> Server: idm.haivq.local
+>
+> Domain: haivq.local
+>
+> Realm: HAIVQ.LOCAL
 
 # Chủ đề 3: Quản lý certificate trên IdM
 
 Như đã đề cập từ phần trước, IdM có thể được sử dụng làm PKI cho toàn bộ hạ tầng. Chúng ta có thể issue ra certificate dựa vào CLI/UI của IdM, hoặc dựa vào tính năng ACME để tự động issue và renew certificate.
 
 Trong bài viết này, tôi sẽ tập trung vào `cert-manager`. Bạn có thể tìm đọc tài liệu tạo certificate thủ công tại:
+  - Sử dụng Web UI để sinh certificate: [Request new certificates for a user, host, or service using IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_certificates_for_users_hosts_and_services_by_using_the_integrated_idm_ca#requesting-new-certificates-for-a-user-host-or-service-using-idm-web-ui)
+  - Sử dụng CLI để sinh certificate: [Request new certificates for a user, host, or service from IdM CA using certutil](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_certificates_for_users_hosts_and_services_by_using_the_integrated_idm_ca#requesting-new-certificates-for-a-user-host-or-service-from-idm-ca-using-certutil)
 
 ## Issue certificate dựa vào `cert-manager` và ACME
 
@@ -50,9 +65,8 @@ Nếu bạn có nhiều workload cần sử dụng tới certificate, không gì
 Tôi sẽ không đi quá sâu vào việc cài đặt `cert-manager`. Tham khảo tài liệu sau để cài đặt:
 
 - [Cài đặt sử dụng `kubectl`](https://cert-manager.io/docs/installation/kubectl/) hoặc [sử dụng Helm](https://cert-manager.io/docs/installation/helm/) dùng cho k8s nói chung (bao gồm cả OpenShift).
-- Riêng với OpenShift, khuyến nghị cài đặt `cert-manager` operator thay vì cài `cert-manager` community: 
-    - [Cài đặt operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-operator-install)
-    - [Khởi tạo `CertManager` CR](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-customizing-api-fields)
+- Riêng với OpenShift, khuyến nghị cài đặt `cert-manager` operator thay vì cài `cert-manager` bản community: 
+    - [Cài đặt operator](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/secure-cert_manager_operator_install_con)
 
 ### Bước 2: Trust CA của IdM
 
@@ -60,7 +74,7 @@ Nếu không trust CA của IdM thì mặc định tất cả các `k8s` distro 
 
 - Cấu hình trực tiếp trong `ClusterIssuer`/`Issuer`, mỗi lần tạo `ClusterIssuer`/`Issuer` mới là sẽ phải cấu hình lại. Phương pháp này rất tiện nếu bạn chỉ tạo một cái `ClusterIssuer` chung cho toàn bộ cluster.
 - Với OpenShift, nếu bạn cài đặt `cert-manager` operator, có thể inject CA bằng cách tạo ConfigMap và truyền vào trong `CertManager` CR:
-    - Nếu bạn đã trust CA của IdM cho toàn bộ cluster trong proxy CA bundle, thì dùng [hướng dẫn này để tận dụng CA bundle đó](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift#cert-manager-proxy-support_cert-manager-operator-proxy)
+    - Nếu bạn đã trust CA của IdM cho toàn bộ cluster trong proxy CA bundle, thì dùng [hướng dẫn này để tận dụng CA bundle đó](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/secure-cert_manager_proxy_support)
 
 Trong bài viết này, tôi sẽ đề cập đến việc cài đặt CA cho `ClusterIssuer`.
 
@@ -207,4 +221,11 @@ Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào se
 Đây là bài viết cuối trong chuỗi 3 bài viết tích hợp IdM. Mong bài viết của tôi có thể giúp bạn hiểu về sản phẩm IdM/FreeIPA và tận dụng tối đa giải pháp quản lý user và certificate tập trung.
 
 - [Identity Management in Red Hat Enterprise Linux | Red Hat Documentation](https://access.redhat.com/products/red-hat-identity-management/) / [archive](https://web.archive.org/web/20261123063159/https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/plan-overview_of_idm_and_access_control_in_rhel)
-  - <đang bổ sung>
+  - [Request new certificates for a user, host, or service using IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_certificates_for_users_hosts_and_services_by_using_the_integrated_idm_ca#requesting-new-certificates-for-a-user-host-or-service-using-idm-web-ui)
+  - [Request new certificates for a user, host, or service from IdM CA using certutil](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_certificates_for_users_hosts_and_services_by_using_the_integrated_idm_ca#requesting-new-certificates-for-a-user-host-or-service-from-idm-ca-using-certutil)
+- [Red Hat OpenShift Container Platform 4.22](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22)
+  - [Installing the cert-manager Operator for Red Hat OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/secure-cert_manager_operator_install_con)
+  - [Injecting a custom CA certificate for the cert-manager Operator for Red Hat OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/secure-cert_manager_proxy_support)
+- [cert-manager documentation | JetStack](https://cert-manager.io/docs/)
+  - [kubectl apply](https://cert-manager.io/docs/installation/kubectl/)
+  - [HTTP01](https://cert-manager.io/docs/configuration/acme/http01/)

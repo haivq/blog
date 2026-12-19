@@ -33,7 +33,9 @@ Vậy là ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-
 > Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là
 >
 > Server: idm.haivq.local
+>
 > Domain: haivq.local
+>
 > Realm: HAIVQ.LOCAL
 
 # Chủ đề 1: Enroll host vào IdM
