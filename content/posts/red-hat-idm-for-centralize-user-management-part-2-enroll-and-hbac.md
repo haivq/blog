@@ -1,5 +1,5 @@
 ---
-title: "Red Hat Identity Management trong môi trường Homelab - Phần 2: Đăng kí máy và cài đặt quyền truy cập"
+title: "Red Hat Identity Management trong môi trường Homelab - Phần 2: Đăng kí máy và cài đặt phân quyền cho người dùng"
 author: "Aperture"
 date: 2026-12-12T15:00:00+07:00
 categories:
@@ -13,6 +13,8 @@ categories:
   - Operation
 tags:
   - hbac
+  - sudo
+  - auth
   - idm
   - ipa
   - free-ipa

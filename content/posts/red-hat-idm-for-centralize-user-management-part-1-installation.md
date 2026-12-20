@@ -266,11 +266,9 @@ ipa-compat-manage disable
 
 # Kết thúc phần 1
 
-Đến đây là đã kết thúc phần 1 về việc cài đặt IdM. Tôi sẽ làm phần 2 về việc sử dụng IdM, bao gồm:
-- Enroll máy, tạo user/group và các HBAC rule
-- Issue certificate từ IdM
-- Tích hợp ACME với `cert-manager` để OCP/k8s tự động kết nối tới IdM để issue ra certificate
-- Cấu hình các ứng dụng khác kết nối với IdM thông qua LDAP để lấy danh sách user
+Đến đây là đã kết thúc phần 1 về việc cài đặt IdM. Để tránh việc bài viết trở nên quá dài, các nội dung sau sẽ được liệt kê vào các phần tiếp theo:
+- [Phần 2: Đăng kí máy và cài đặt phân quyền cho người dùng](/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac)
+- [Phần 3: Cấu hình ACME, LDAP và Kerberos cho các dịch vụ khác](/posts/red-hat-idm-for-centralize-user-management-part-3-certification-and-auth)
 
 # Tài liệu tham khảo
 - [About LDAP | Red Hat Documentatuib](https://docs.redhat.com/en/documentation/red_hat_directory_server/13/html/planning_and_designing_directory_server/introduction-to-directory-services#about-ldap) / [archive](https://web.archive.org/web/20261124165851/https://docs.redhat.com/en/documentation/red_hat_directory_server/13/html/planning_and_designing_directory_server/introduction-to-directory-services#about-ldap)
