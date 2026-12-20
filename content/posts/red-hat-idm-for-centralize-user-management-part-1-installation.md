@@ -35,7 +35,7 @@ images:
 
 Câu chuyện bắt đầu từ việc một khách hàng yêu cầu quản lý user tập trung cho toàn bộ RHEL fleet, ngoài ra còn phải quản lý về quyền hạn, về password policy, sâu xa hơn là tích hợp với các hệ thống khác như quản lý login OpenShift, vân vân. Tất cả những tiêu chí trên vô cùng phù hợp với sản phẩm [Red Hat Identity Management](https://access.redhat.com/products/red-hat-identity-management/) (giờ gọi là IdM cho ngắn). Mô tả thì dài dòng, nhưng tôi có thể tóm gọn một vài tính năng của nó ở đây:
 
-- Quản lý user tập trung: Admin tạo user 1 lần, người dùng có thể sử dụng user đó để đăng các máy RHEL đã đăng kí tới IdM server.
+- Quản lý user tập trung: Admin tạo user 1 lần, người dùng có thể sử dụng user đó để đăng nhập vào các máy RHEL đã đăng kí tới IdM server.
 - Quản lý quyền hạn truy cập của user và quyền `sudo` tới từng RHEL host: Admin phân quyền người dùng hoặc một nhóm người dùng truy cập tới từng máy hoặc một nhóm máy, cho phép họ tương tác giới hạn với `sudo`, ví dụ như chỉ cho `sudo systemctl restart posgresql` chẳng hạn.
 - Cho phép các ứng dụng khác sử dụng IdM làm user database qua [LDAP](https://docs.redhat.com/en/documentation/red_hat_directory_server/13/html/planning_and_designing_directory_server/introduction-to-directory-services#about-ldap): LDAP khá thông dụng rồi, nên các ứng dụng khác có thể chọc vào IdM để lấy ra list user và auth trên list user đó luôn.
 - Cung cấp tính năng cấp certificate và quản lý vòng đời của certificate thông qua Dogtag PKI. Ngoài ra Dogtag còn hỗ trợ [ACME](https://www.rfc-editor.org/info/rfc8555/), tức nếu bạn có [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/) thì có thể tự động issue ra certificate từ IdM mà không cần phải thủ công ngồi renew và cấp lại cert hàng năm nữa.
@@ -47,7 +47,7 @@ Ban đầu tôi chỉ nghĩ đơn giản rằng, chắc phải có hệ thống 
 - Đổi pass 1 lần ở một nơi, tất cả sẽ thay pass theo
 - Cần có một nền tảng phổ biến chung để cấp user cho tất cả người dùng
 
-Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là tiện đấy chứ, dù quả thật như vậy khá overkill trong môi trường homelab có vài người dùng.
+Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là tiện đấy chứ, dù quả thật như vậy khá overkill trong môi trường homelab có vài người dùng. Tiện thể tôi cũng cài thêm Keycloak nữa để làm SSO cho các ứng dụng trong homelab, nhưng chúng ta sẽ nhắc đến câu chuyện đó vào một tương lai khác.
 
 # Cài đặt IdM
 
