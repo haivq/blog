@@ -43,9 +43,9 @@ Okay vậy là chúng ta đã cài đăt xong IdM ở [phần 1](/posts/red-hat-
 
 > Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là:
 >
-> Server: `idm.haivq.local`
-> Domain: `haivq.local`
-> Realm: `HAIVQ.LOCAL`
+> - Server: `idm.haivq.local`
+> - Domain: `haivq.local`
+> - Realm: `HAIVQ.LOCAL`
 
 # Chủ đề 3: Quản lý certificate trên IdM
 
