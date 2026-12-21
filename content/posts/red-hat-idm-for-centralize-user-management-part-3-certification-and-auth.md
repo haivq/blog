@@ -41,13 +41,11 @@ Okay vậy là chúng ta đã cài đăt xong IdM ở [phần 1](/posts/red-hat-
   - **Tập trung cấp phát certificate tại một nơi, miễn phí, đơn giản:** Không còn tình trạng phải tự self-signed CA và self-signed certificate cho mỗi ứng dụng nữa, tất cả những gì bạn cần làm là chuẩn bị một file [CSR](https://www.globalsign.com/en/blog/what-is-a-certificate-signing-request-csr) để request certificate từ IdM và cả hệ thống chỉ cần trust CA của IdM mà thôi. Tiện lợi hơn nữa, tận dụng tính năng ACME đã có của IdM, thậm chí chúng ta không cần phải can thiệp vào quá trình sinh certificate nữa luôn mà có thể tự động hoá công việc này thông qua [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/)
   - **Tận dụng danh sách user đã có để 1 tài khoản có thể đăng nhập vào tất cả các dịch vụ:** Thông qua LDAP và Kerberos, không còn tình trạng 10 user cho 10 ứng dụng nữa. Nếu bạn cài đặt SSO như [Keycloak](https://www.keycloak.org/) thì có thể tận dụng user database của IdM để làm SSO cho nhiều ứng dụng hơn nữa, chứ không chỉ các ứng dụng hỗ trợ LDAP hay Kerberos
 
-> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là
+> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là:
 >
-> Server: idm.haivq.local
->
-> Domain: haivq.local
->
-> Realm: HAIVQ.LOCAL
+> Server: `idm.haivq.local`
+> Domain: `haivq.local`
+> Realm: `HAIVQ.LOCAL`
 
 # Chủ đề 3: Quản lý certificate trên IdM
 

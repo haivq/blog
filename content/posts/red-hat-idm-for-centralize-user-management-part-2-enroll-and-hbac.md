@@ -32,13 +32,11 @@ tags:
 
 Vậy là ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation), tôi đã hướng dẫn bạn cài đặt nhanh một server IdM lên hạ tầng homelab với mục tiêu lấy nó làm server quản lý user tập trung cho các máy chủ lẫn dịch vụ. Nội dung bài viết này sẽ tập trung vào việc vận hành IdM, với 2 chủ đề đầu tiên là cấu hình đăng ký máy vào IdM và thiết lập quyền truy cập máy thông qua HBAC.
 
-> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là
+> Note: Tiếp theo bài viết trước, tôi sẽ lấy giả định các domain, realm và server đã tạo là:
 >
-> Server: idm.haivq.local
->
-> Domain: haivq.local
->
-> Realm: HAIVQ.LOCAL
+> Server: `idm.haivq.local`
+> Domain: `haivq.local`
+> Realm: `HAIVQ.LOCAL`
 
 # Chủ đề 1: Enroll host vào IdM
 
