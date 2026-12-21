@@ -1,5 +1,5 @@
 ---
-title: "Red Hat Identity Management trong môi trường Homelab - Phần 2: Đăng kí máy và cài đặt phân quyền cho người dùng"
+title: "Red Hat Identity Management (IdM/FreeIPA) trong Homelab - Phần 2: Đăng kí máy và cài đặt phân quyền cho người dùng"
 author: "Aperture"
 date: 2026-12-12T15:00:00+07:00
 categories:
@@ -46,7 +46,7 @@ Vậy là ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-
 
 Yêu cầu về phía client sẽ không nhiều như phía server. Tham khảo những yêu cầu dưới đây:
 
-  - Bất kì bản Linux nào cài đặt được `ipa-client`, tức không chỉ RHEL hay [Fedora](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) mà có cả gồm [Ubuntu](https://manpages.ubuntu.com/manpages/resolute/man1/ipa-client-install.1.html) hay [Debian](https://manpages.debian.org/unstable/freeipa-client/ipa-client-install.1.en.html).
+  - Bất kì bản Linux nào cài đặt được `ipa-client`, tức không chỉ RHEL hay [Fedora](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) mà có gồm [Ubuntu](https://manpages.ubuntu.com/manpages/resolute/man1/ipa-client-install.1.html) hay [Debian](https://manpages.debian.org/unstable/freeipa-client/ipa-client-install.1.en.html).
   - Kết nối tới DNS server tập trung, cùng DNS server mà IdM server đã kết nối tới, để `ipa-client` tự động phát hiện server IdM.
   - Mở các cổng để kết nối tới IdM server, tương ứng với các port đã mở của IdM Server. Nếu bạn đặt rule `firewalld` hay firewall rule ở các thiết bị firewall khác để chặn egress traffic ở các cổng này, vui lòng điều chỉnh:
     - 80, 443 - TCP: Kết nối tới API cho IdM
@@ -173,12 +173,12 @@ Như mô tả ở trên, ta có thể hoàn toàn phân quyền trực tiếp ch
 - Host Group `prod-postgres-servers`, `prod-rabbit-servers`, `prod-redis-servers`, `prod-haproxy-servers` và `prod-app-servers` gồm tất cả server tương ứng với tên nhóm
 
 Ta có thể phân chia như sau:
-- Tất cả mọi người đều có thể truy cập và toàn quyền sửa đồi các server `dev-servers`.
+- Tất cả mọi người đều có thể truy cập các server `dev-servers`.
 - Group `sys-admins` có toàn quyền truy cập và chạy tất cả các lệnh tất cả các server.
 - Group `db-admins` có thể truy cập và nhóm `dev-servers`, `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` cho trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl --user postgres restart postgres` hoặc `psql`
 - Group `app-lead-devs` được truy cập vào `prod-app-servers` và `prod-rabbit-servers` và tương tác với `systemctl` để deploy, restart app và check status của app nếu cần
 
-Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user thừa kế quyền truy cập của nhau. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
+Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user ngoài kế thừa quyền truy cập từ group con mà còn kế thừa cả quyền của group cha. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
 
 - Tạo group `app-lead-devs` sẽ là group con của `app-devs`, thừa kế toàn bộ quyền của group cha.
 - Thêm 1 group cha lớn tên là `project-members`, chứa toàn bộ các group `sys-admins`, `db-admins`, `app-devs`. Không cần phải chứa `app-lead-devs` nữa vì group này đã là con của `app-devs`.
@@ -187,8 +187,8 @@ Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết 
 
 Đầu tiên ta phải tạo trước các HBAC Service Groups.
 
-- Service group `common`: gồm các command `cockpit`, `sshd`
-- Service group `admin`: gồm các command `sudo`, `sudo-i`
+- Service group `common`: gồm các service `cockpit`, `sshd`, cho phép truy cập server bằng [Cockpit](https://cockpit-project.org/running) và `ssh`
+- Service group `admin`: gồm các service `sudo`, `sudo-i`, cho phép chạy `sudo`
 
 Lúc này ta có thể tạo các rule HBAC như sau:
 
@@ -197,7 +197,7 @@ Lúc này ta có thể tạo các rule HBAC như sau:
 | `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`          |
 | `allow_sys_admins_access_all_servers`         | `sys-admins`      | Tất cả host group                             | `common`, `admin` |
 | `allow_db_admins_access_prod_db_servers`      | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` | `common`, `admin` |
-| `allow_app_lead_devs_access_prod_app_servers` | `app-lead-admins` | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
+| `allow_app_lead_devs_access_prod_app_servers` | `app-lead-devs` | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
 
 Tương tự, ta cũng sẽ setup các `sudo` rule nhưng để cho đơn giản, chúng ta tạm thời cho phép `sudo` cho tất cả các command và `run as` anyone: 
 
@@ -206,7 +206,7 @@ Tương tự, ta cũng sẽ setup các `sudo` rule nhưng để cho đơn giản
 | `allow_project_members_sudo_dev_servers`    | `project-members` | `dev-servers`                                 |
 | `allow_sys_admins_sudo_all_servers`         | `sys-admins`      | Tất cả host group                             |
 | `allow_db_admins_sudo_db_servers`           | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` |
-| `allow_app_lead_devs_sudo_prod_app_servers` | `app-lead-admins` | `prod-app-servers`, `prod-rabbit-servers`     |
+| `allow_app_lead_devs_sudo_prod_app_servers` | `app-lead-devs` | `prod-app-servers`, `prod-rabbit-servers`     |
 
 Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ không thể tự dưng `ssh` vào bất kì server nào và chọc phá hệ thống, hay một app developer intern có thể `ssh` vào database production để drop mất schema trong PostgreSQL.
 
@@ -243,11 +243,44 @@ block
   - Tạo HBAC rule: [Configure host-based access control by using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_hbac_rules_in_an_idm_domain_using_the_webui#creating-hbac-rules-in-the-idm-webui)
   - Quản lý `sudo` rule: [Manage sudo rules in IdM](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-manage_sudo_rules_in_idm)
 
+## Kiểm tra kết quả phân quyền
+
+Sau khi tạo xong HBAC rule và `sudo` rule, ta có thể kiểm tra phân quyền đã chính xác hay chưa thông qua `ipa hbactest`. Theo như mong muốn ban đầu, kết quả phân quyền sẽ được minh hoạ theo bảng sau:
+
+| User | Dev | Prod DB | Prod App |
+|---|---|---|---|
+| sys-admin | ✅ | ✅ | ✅ |
+| db-admin | ✅ | ✅ | ❌ |
+| app-dev | ✅ | ❌ | ❌ |
+| app-lead-dev | ✅ | ❌ | ✅ |
+
+Ví dụ, để kiểm tra `dev-01` truy cập được `prod-db-server-01.haivq.local` bằng `ssh` hay không, ta sẽ test nhu sau với kết quả:
+
+```bash
+$ ipa hbactest \
+  --user=dev-01 \
+  --host=prod-db-server-01.haivq.local \
+  --service=sshd
+Access granted: False
+```
+
+Test thêm trường hợp `sysadmin-01` truy cập được `prod-app-server-01.haivq.local` bằng `cockpit`
+
+```bash
+$ ipa hbactest \
+  --user=sysadmin-01 \
+  --host=prod-db-server-01.haivq.local \
+  --service=cockpit
+Access granted: True
+```
+
+
+
 # Tổng kết phần 2
 
-Thông qua bài viết này, mong là bạn đã hiểu phần nào về đăng kí máy và phân quyền tài khoản trên IdM. Phần tiếp theo tôi sẽ đề cập tới các chủ đề sau:
+Thông qua bài viết này, mong là bạn đã hiểu phần nào về đăng kí máy và phân quyền tài khoản trên IdM. [Phần tiếp theo](/posts/red-hat-idm-for-centralize-user-management-part-3-certification-and-auth) tôi sẽ đề cập tới các chủ đề sau:
 
-- Quản lý certification tập trung
+- Quản lý certificate tập trung
 - Tích hợp đăng nhập sử dụng LDAP và Kerberos cho các ứng dụng ngoại vi
 
 # Tài liệu tham khảo

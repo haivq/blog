@@ -1,5 +1,5 @@
 ---
-title: "Red Hat Identity Management trong môi trường Homelab - Phần 3: Cấu hình ACME, LDAP và Kerberos cho các dịch vụ khác"
+title: "Red Hat Identity Management (IdM/FreeIPA) trong Homelab - Phần 3: Cấu hình ACME, LDAP và Kerberos cho các dịch vụ khác"
 author: "Aperture"
 date: 2026-12-18T15:00:00+07:00
 categories:
@@ -86,7 +86,7 @@ Nếu bạn không dùng OpenShift hoặc không đi theo hướng inject CA và
 Để lấy được CA, truy cập URL chứa CA public của IdM, tạo bởi IdM server domain và đường dẫn `/ipa/config/ca.crt`. Từ ví dụ ở trên, URL tới file CA là `https://idm.haivq.local/ipa/config/ca.crt`. Ta tải file này xuống rồi base64 để tiện đưa vào `ClusterIssuer`:
 
 ```bash
-curl https://idm.haivq.local/ipa/config/ca.crt | base64
+curl --insecure https://idm.haivq.local/ipa/config/ca.crt | base64
 ```
 
 Giờ ta có thể [tạo `ClusterIssuer`](https://cert-manager.io/docs/configuration/acme/http01/) với nội dung như sau:
@@ -114,7 +114,7 @@ Sau khi apply `ClusterIssuer` ở trên, ta describe ra để lấy trạng thá
 kubectl describe clusterissuer ipa-acme
 ```
 
-Nếu trạng thái của `ClusterIssuer` trông như sau tức là việc tạo đã thành công:
+Nếu trạng thái của `ClusterIssuer` trông như sau tức việc đăng kí lên ACME đã thành công và bạn có thể bắt đầu issue certificate từ `ClusterIssuer` này:
 
 ```
 Status:
@@ -155,7 +155,7 @@ ipa sysaccount-show synology-nas-ldap-bind --all
 Kết quả sẽ như sau:
 ```
 dn: uid=synology-nas-ldap-bind,cn=sysaccounts,cn=etc,dc=haivq,dc=local
-System account ID: nas-bind
+System account ID: synology-nas-ldap-bind
 Description: DSM LDAP bind for IdM user and group lookups
 Account disabled: False
 Password: True
@@ -165,11 +165,11 @@ privileged: False
 
 Giờ bạn có thể sử dụng thông tin này để kết nối ứng dụng vào IdM.
 
-> Lưu ý: System account có quyền hạn rất giới hạn, bạn sẽ không thể làm gì ngoài đọc các thông tin của User/Group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Giả sử người dùng muốn đổi mật khẩu, họ bắt buộc phải truy cập vào IdM để đổi.
+> Lưu ý: System account ngay sau khi tạo có quyền hạn rất giới hạn, chỉ phục vụ việc lấy thông tin của user/group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Giả sử người dùng được sync từ LDAP muốn đổi mật khẩu, họ bắt buộc phải truy cập vào IdM để đổi, hoặc bạn 
 >
 > Link đổi mật khẩu của IdM (theo ví dụ) là: `https://idm.haivq.local/ipa/ui/reset_password.html`
 
-# Chủ đề 5: Tích hợp Kerberos để làm authentication server cho các dịch vu khác
+# Chủ đề 5: Tích hợp Kerberos để làm authentication server cho các dịch vụ khác
 
 Sẽ có nhiều trường hợp ứng dụng sẽ chỉ sử dụng LDAP để lấy danh sách user, còn khi auth sẽ vòng qua Kerberos (mặc định RHEL khi đăng kí vào IdM cũng sẽ sử dụng Kerberos để auth). Ta có thể tận dụng tính năng Kerberos này cho các ứng dụng cần nó. Một số ví dụ tiêu biểu chính là Kerberos cho server Samba trên Synology.
 
@@ -177,28 +177,32 @@ Sẽ có nhiều trường hợp ứng dụng sẽ chỉ sử dụng LDAP để 
 
 ```bash
 # Đăng kí dịch vụ mới lên IdM
-ipa service-add cifs/nas.haivq.com 
+ipa service-add cifs/nas.haivq.local
 
 # Sinh keytab để ứng dụng sử dụng
-ipa-getkeytab -k /tmp/cifs_nas_synology.keytab -p cifs/nas.haivq.com 
+ipa-getkeytab -k /tmp/cifs_nas_synology.keytab -p cifs/nas.haivq.local
 ```
 
 Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, giờ bạn có thể đăng nhập vào Samba bằng user/password trên LDAP.
+
+> Lưu ý:
+> - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương ssh key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
+> - Việc chạy lại `ipa-getkeytab` với cùng service principal theo mặc định có thể khiến keytab đang được sử dụng mất hiệu lực.
 
 ## Đặc biệt: Cấu hình Kerberos cho Windows
 
 OK giờ bạn đã cấu hình Kerberos vào NAS, và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình hướng dẫn cho Windows hiểu địa chỉ của Kerberos ở đâu, auth qua địa chỉ nào thì mới lấy được Kerberos ticket.
 
-> Lưu ý: Chỉ có thể sử dụng Kerberos để sử dụng các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
+> Lưu ý: Chỉ có thể sử dụng Kerberos để làm auth cho các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
 
 Để cấu hình Kerberos cho Windows, hãy chạy các lệnh sau trong Admin terminal (sửa thông tin theo server IdM):
 
 ```powershell
 ksetup /setrealm HAIVQ.LOCAL
 
-ksetup /addkdc HAIVQ.LOCAL ipa.haivq.local
+ksetup /addkdc HAIVQ.LOCAL idm.haivq.local
 
-ksetup /addkpasswd HAIVQ.LOCAL ipa.haivq.local
+ksetup /addkpasswd HAIVQ.LOCAL idm.haivq.local
 ```
 
 Sau khi cài đặt xong, mở một cửa sổ terminal và login thử như sau:
