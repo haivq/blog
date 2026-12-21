@@ -213,6 +213,9 @@ Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ
 Để tổng hợp lại, ta có minh hoạ sau về tương tác giữa user group, HBAC/`sudo` rule và host groups:
 
 ```mermaid
+---
+title: "Tương tác user - policy - host"
+---
 block
     columns 5
 
