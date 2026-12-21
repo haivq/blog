@@ -1,7 +1,24 @@
 {{ if .Store.Get "hasMermaid" }}
+  <link rel="modulepreload"
+      href="https://cdnjs.cloudflare.com/ajax/libs/mermaid/13.0.0/mermaid.esm.min.mjs"
+      crossorigin>
   <script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs';
-    mermaid.initialize({ startOnLoad: true });
+    import mermaid from 'https://cdnjs.cloudflare.com/ajax/libs/mermaid/13.0.0/mermaid.esm.min.mjs';
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "base",
+      fontFamily: '"Fira Code", monospace',
+      themeVariables: {
+        darkMode: true,
+        fontFamily: '"Fira Code", monospace',
+        fontSize: "14px",
+        background: "#1d1f21",
+        primaryColor: "#282a2e",
+        primaryTextColor: "#ebdbb2",
+        primaryBorderColor: "#928374",
+        lineColor: "#928374"
+      }
+    });
   </script>
   <dialog id="mermaid-lightbox">
   </dialog>
