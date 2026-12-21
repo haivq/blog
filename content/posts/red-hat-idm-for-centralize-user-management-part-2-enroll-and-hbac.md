@@ -216,7 +216,7 @@ Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ
 block
     columns 5
 
-    user_col["User group"] space policy_col["Chính sách IdM"] space host_col["Host group"]
+    user_col["User group"] space policy_col["IdM Policy"] space host_col["Host group"]
 
     members["project-members"] space dev_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space dev["dev-servers"]
 
@@ -234,6 +234,9 @@ block
     db_policy --> prod_db
     lead --> app_policy
     app_policy --> prod_app
+
+    classDef header fill:none,stroke:none,color:#ffa86a,font-weight:bold,font-size:18px
+    class user_col,policy_col,host_col header
 ```
 
 Để tránh bài viết trở nên dài dòng, bạn vui lòng đọc tài liệu sau để tạo các đối tượng trong bài viết trên UI:
