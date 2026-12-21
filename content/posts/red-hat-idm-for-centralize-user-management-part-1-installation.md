@@ -95,13 +95,11 @@ Theo tài liệu ta có thể [sử dụng Ansible](https://docs.redhat.com/en/d
 
 > Lưu ý: Trong bài viết này, tôi sẽ lấy domain của tôi là `haivq.local`. Vui lòng thay đổi domain này thành domain thực tế của bạn.
 
-Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM như tôi sẽ chọn như sau:
+Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM. Ví dụ tôi sẽ chọn như sau:
 
-```
-Domain: haivq.local
-Realm: HAIVQ.LOCAL
-Server hostname: idm.haivq.local
-```
+- Server hostname: `idm.haivq.local`
+- Domain: `haivq.local`
+- Realm: `HAIVQ.LOCAL`
 
 Ghi nhớ lấy thông tin này.
 
