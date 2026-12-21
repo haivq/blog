@@ -3,4 +3,35 @@
     import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.esm.min.mjs';
     mermaid.initialize({ startOnLoad: true });
   </script>
+  <dialog id="mermaid-lightbox">
+  </dialog>
+
+  <script>
+    (() => {
+      const lightbox = document.getElementById("mermaid-lightbox");
+
+      document.addEventListener("click", (event) => {
+        const svg = event.target.closest("pre.mermaid svg");
+
+        if (!svg || event.target.closest("a")) return;
+
+        const clone = svg.cloneNode(true);
+
+        clone.removeAttribute("width");
+        clone.removeAttribute("height");
+        clone.setAttribute("preserveAspectRatio", "xMidYMid meet");
+
+        lightbox.replaceChildren(clone);
+        lightbox.showModal();
+      });
+
+      lightbox.addEventListener("click", () => {
+        lightbox.close();
+      });
+
+      lightbox.addEventListener("close", () => {
+        lightbox.replaceChildren();
+      });
+    })();
+  </script>
 {{ end }}

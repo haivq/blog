@@ -1,0 +1,41 @@
+/* Mermaid diagram */
+pre.mermaid svg {
+  cursor: zoom-in;
+  transition: opacity 0.2s ease;
+}
+
+pre.mermaid svg:hover {
+  opacity: 0.85;
+}
+
+/* Mermaid lightbox */
+#mermaid-lightbox {
+  width: 95vw;
+  height: 90vh;
+  max-width: 95vw;
+  max-height: 90vh;
+  padding: 16px;
+  margin: auto;
+  border: none;
+  border-radius: 8px;
+  background: var(--background, #1d1f21);
+  cursor: zoom-out;
+  box-sizing: border-box;
+}
+
+#mermaid-lightbox::backdrop {
+  background: rgb(0 0 0 / 80%);
+  backdrop-filter: blur(5px);
+}
+
+#mermaid-lightbox svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+body:has(#mermaid-lightbox[open]) {
+  overflow: hidden;
+}
