@@ -47,19 +47,26 @@ Ban đầu tôi chỉ nghĩ đơn giản rằng, chắc phải có hệ thống 
 - Đổi pass 1 lần ở một nơi, tất cả sẽ thay pass theo
 - Cần có một nền tảng phổ biến chung để cấp user cho tất cả người dùng
 
-Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là tiện đấy chứ, dù quả thật như vậy khá overkill trong môi trường homelab có vài người dùng. Tiện thể tôi cũng cài thêm Keycloak nữa để làm SSO cho các ứng dụng trong homelab, nhưng chúng ta sẽ nhắc đến câu chuyện đó vào một tương lai khác.
+Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là tiện đấy chứ, dù quả thật như vậy khá overkill trong môi trường homelab có vài người dùng. Tiện thể tôi cũng cài thêm [Keycloak](https://www.keycloak.org/) nữa để làm SSO cho các ứng dụng trong homelab, nhưng chúng ta sẽ nhắc đến câu chuyện đó vào một tương lai khác.
 
 # Mô tả sơ qua kiến trúc IdM
 
-Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây dựng. Tôi xin minh hoạ kiến trúc hướng tới như sau:
+Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây dựng. Tôi xin minh hoạ kiến trúc hệ thống xoay quanh IdM muốn hướng tới như sau:
 
 ```mermaid
+---
+title: "Kiến trúc IdM"
+config:
+    lineHops: arc
+    flowchart:
+        curve: linear
+---
 flowchart TB
-    Client["RHEL Client"]
+    Client["RHEL Servers"]
     NAS["Synology NAS"]
     K8S["Kubernetes/OpenShift"]
 
-    subgraph IdM["Red Hat Identity Management"]
+    subgraph IdM["Red Hat IdM"]
         LDAP["389 Directory Server"]
         KDC["MIT Kerberos"]
         CA["Dogtag PKI"]
@@ -69,7 +76,7 @@ flowchart TB
     Client -->|Identity lookup| LDAP
     Client -->|Authentication| KDC
     NAS -->|Users and groups| LDAP
-    NAS -->|SMB authentication| KDC
+    K8S -->|LDAP authentication| LDAP
     K8S -->|ACME| CA
     API --> LDAP
 ```
@@ -83,15 +90,17 @@ Theo như [documentation của Red Hat](https://docs.redhat.com/en/documentation
 
 Tôi cũng mô tả sơ qua homelab của tôi:
 
-  - Một server RHEL 10 (subscription của RHEL [sẽ bao gồm luôn sản phẩm IdM](https://access.redhat.com/kb/7057494). Nếu bạn đã mua RHEL thì có thể dùng IdM mà không phải mua thêm.)
+  - Một server RHEL 10 được chọn để cài đặt IdM.
   - DNS tập trung có sẵn trong router của Mikrotik
-  - Một server RHEL khác để enroll vào IdM
-  - Một vài server hoặc ứng dụng khác hỗ trợ LDAP để đăng kí vào IdM (như [Jellyfin](https://github.com/jellyfin/jellyfin-plugin-ldapauth), [NAS Synology](https://kb.synology.com/en-global/DSM/help/DirectoryServer/ldap_server?version=7))
+  - Một vài server RHEL/Fedora khác để enroll vào IdM để quản lý
+  - Một vài ứng dụng hỗ trợ LDAP để đăng kí vào IdM (như [Jellyfin](https://github.com/jellyfin/jellyfin-plugin-ldapauth), [NAS Synology](https://kb.synology.com/en-global/DSM/help/DirectoryServer/ldap_server?version=7))
   - Một cụm OpenShift/Kubernetes đã cài sẵn `cert-manager` ([operator nếu bạn dùng OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift) hoặc các [phương pháp khác liệt kê trong documentation của `cert-manager`](https://cert-manager.io/docs/installation/)) để kết nối tới ACME server của IdM.
+  - Vài máy Windows/Fedora để dùng cá nhân
 
 Vậy nên tôi sẽ lựa chọn cách cài đặt [IdM không kèm DNS nhưng dùng integrated CA làm Root CA](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/install-installing_an_idm_server_without_integrated_dns_with_an_integrated_ca_as_the_root_ca) để tận dụng tối đa những gì đã có.
 
-> Lưu ý: Nếu bạn cài đặt [`FreeIPA`](https://www.freeipa.org/page/Documentation.html) thì cũng có thể theo documentation IdM của RHEL để cài đặt. Hướng dẫn của tôi dưới đây phỏng theo hướng dẫn của IdM nên theo lý thuyết cũng áp dụng được với FreeIPA.
+> Lưu ý:
+> - Subscription của RHEL [sẽ bao gồm luôn sản phẩm IdM](https://access.redhat.com/kb/7057494). Nếu bạn đã mua subscription RHEL thì có thể dùng IdM mà không phải mua thêm. Thay vào đó bạn có thể cài [FreeIPA](https://www.freeipa.org/page/Documentation.html) và dùng documentation của IdM để cài đặt. Hướng dẫn của tôi dưới đây phỏng theo hướng dẫn của IdM và có thể áp dụng với FreeIPA [theo khuyến nghị của chính documentation của FreeIPA](https://www.freeipa.org/page/Upstream_User_Guide.html#:~:text=Currently%2C%20FreeIPA%20project%20does%20not%20actively%20maintain%20any%20upstream%20guide%20in%20a%20form%20of%20a%20book.%20The%20upstream%20authoritative%20source%20of%20information%20is%20the%20this%20wiki%20site.%20Please%20see%20User%20Documentation%20for%20the%20list%20of%20the%20most%20recent%20user%20documentation%20and%20links%20to%20books%20written%20by%20others.)
 
 ## Cấu hình trước khi cài
 
@@ -118,9 +127,7 @@ Theo tài liệu ta có thể [sử dụng Ansible](https://docs.redhat.com/en/d
 
 ### Bước 1: Chọn realm và domain phù hợp
 
-> Lưu ý: Trong bài viết này, tôi sẽ lấy domain của tôi là `haivq.local` do đặc thù của hệ thống homelab hiện tại. Nếu bạn dự định xây dựng một hệ thống mới từ đầu, vui lòng chọn một domain phù hợp hơn, ví dụ như `lab.haivq.com` thay vì dùng domain `.local` để tránh xung đột với mDNS.
->
-> Chú ý: không chọn trùng với domain và realm của dịch vụ khác, ví dụ như bạn đã cài đặt [Microsoft Active Directory (AD)](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview) hoặc [Samba AD](https://wiki.samba.org/index.php/Setting_up_Samba_as_an_Active_Directory_Domain_Controller) thì phải né realm và domain của AD ra, tránh các lỗi do chồng lấn domain gây ra, và trong tương lai có thể trust và sync user từ AD về.
+
 
 Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM. Ví dụ tôi sẽ chọn như sau:
 
@@ -128,15 +135,17 @@ Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM.
 - Domain: `haivq.local`
 - Realm: `HAIVQ.LOCAL`
 
-Ghi nhớ lấy thông tin này.
-
-> Chú ý không chọn trùng với domain và realm của dịch vụ khác, ví dụ như bạn có [Active Directory](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview) (AD) trong hệ thống thì phải né realm và domain của AD ra, tránh các lỗi do chồng lấn domain gây ra, và trong tương lai có thể trust và sync user từ AD về.
-
-Sau đó, sửa file `/etc/hosts` và đặt IP IdM server phân giải ra server domain của bạn. Giả sử IP server của tôi là `192.168.1.38` thì thêm 1 entry vào file hosts như sau:
+Ghi nhớ lấy thông tin này. Sau đó, sửa file `/etc/hosts` và đặt IP IdM server phân giải ra server domain của bạn. Giả sử IP server của tôi là `192.168.1.38` thì thêm 1 entry vào file hosts như sau:
 
 ```
 192.168.1.38 idm.haivq.local
 ```
+
+> Lưu ý:
+>
+> - Trong bài viết này, tôi sẽ lấy domain của tôi là `haivq.local` do đặc thù của hệ thống homelab hiện tại. Nếu bạn dự định xây dựng một hệ thống mới từ đầu, vui lòng chọn một domain phù hợp hơn, ví dụ như `lab.haivq.com` thay vì dùng domain `.local` để tránh xung đột với mDNS.
+> - **Không chọn trùng với domain và realm của dịch vụ khác**, ví dụ như bạn đã cài đặt [Microsoft Active Directory (AD)](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview) hoặc [Samba AD](https://wiki.samba.org/index.php/Setting_up_Samba_as_an_Active_Directory_Domain_Controller) thì phải né realm và domain của AD ra, tránh các lỗi do chồng lấn domain gây ra, và trong tương lai có thể trust và sync user từ AD về.
+
 
 ### Bước 2: Chuẩn bị môi trường
 
@@ -168,16 +177,17 @@ Cấu hình DNS server tới DNS tập trung đã nêu ở trên. Có rất nhi�
 Cài đặt hostname của IdM server cho trùng với hostname đã chọn ở trên. Tương tự, hãy chọn cách sửa hostname mà bạn thấy dễ nhất (dùng `nmcli`, `hostnamectl`, `nmtui`). Tôi dedicate luôn con máy hiện tại để làm IdM server nên sửa luôn hostname máy đó cho dễ phân biệt. Trong trường hợp bạn muốn kết hợp 1 server homelab làm nhiều việc thì có thể giữ nguyên tên cũ ví dụ như `home-server-1.haivq.local` cũng được, không nhất thiết phải sửa lại hostname.
 
 > **Lưu ý về hostname của server**:
-> Nhiều người cài đặt máy không quan tâm tới hostname, nhưng việc có một hostname có ý nghĩa sẽ giúp bạn quản trị hạ tầng dễ hơn rất nhiều. Có một common practice mà tôi hay áp dụng, là sẽ tạo luôn record `A` trỏ IP tới hostname của host và record [`PTR` để reverse DNS query ngược từ IP ra hostname](https://datatracker.ietf.org/doc/html/rfc1035#section-3.5). Trong case này, tôi đã đặt hostname của máy là `idm.haivq.local` ở IP `192.168.1.38`, lúc này tôi sẽ tạo 2 record `A` và `PTR` như sau:
+> Nhiều người cài đặt máy không quan tâm tới hostname, nhưng việc có một hostname có ý nghĩa sẽ giúp bạn quản trị hạ tầng dễ hơn rất nhiều. Common practice mà tôi hay áp dụng, là sẽ tạo luôn record `A` trỏ IP tới hostname của host và record [`PTR` để reverse DNS query ngược từ IP ra hostname](https://datatracker.ietf.org/doc/html/rfc1035#section-3.5). Trong case này, tôi đã đặt hostname của máy là `idm.haivq.local` ở IP `192.168.1.38`, lúc này tôi sẽ tạo 2 record `A` và `PTR` như sau:
 >
->```
->idm.haivq.local A 192.168.1.38
->38.1.168.192.in-addr.arpa PTR idm.haivq.local
->```
+> ```
+> idm.haivq.local A 192.168.1.38
+> 38.1.168.192.in-addr.arpa PTR idm.haivq.local
+> ```
 
 ### Bước 4: Cài đặt IdM
 
 Sử dụng command sau để cài đặt IdM (Thay đổi directory server password và admin password theo ý bạn):
+
 ```bash
 ipa-server-install \
   --domain haivq.local \
@@ -188,11 +198,9 @@ ipa-server-install \
   --unattended
 ```
 
-> Trong ví dụ này tôi truyền trực tiếp password vào command để minh hoạ các tham số cài đặt. Khi triển khai thực tế, bạn nên cân nhắc sử dụng interactive installation hoặc cơ chế quản lý secret phù hợp để tránh password xuất hiện trong `history`.
+> Lưu ý: Trong ví dụ này tôi truyền trực tiếp password vào command để minh hoạ các tham số cài đặt. Khi triển khai thực tế, bạn nên cân nhắc sử dụng interactive installation hoặc cơ chế quản lý secret phù hợp để tránh password xuất hiện trong `history`.
 
-Đợi một lúc để installer làm việc của mình. Khi cài xong thì installer cho bạn 1 file các record DNS ở địa chỉ `/tmp/ipa.system.records.<random_characters>.db` mà bận cần phải add vào DNS server. Add tất cả các record đó vào DNS server.
-
-Một ví dụ nội dung của file DNS record:
+Đợi một lúc để installer làm việc của mình. Khi cài xong thì installer cho bạn 1 file danh sách các record DNS, lưu tại `/tmp/ipa.system.records.<random_characters>.db`, mà bạn cần phải đăng kí vào DNS server. Ví dụ nội dung của file DNS record đó như sau:
 
 ```
 _kerberos-master._tcp.haivq.local. 3600 IN SRV 0 100 88 idm.haivq.local.
@@ -210,44 +218,86 @@ _ldap._tcp.haivq.local. 3600 IN SRV 0 100 389 idm.haivq.local.
 ipa-ca.haivq.local. 3600 IN A 192.168.1.38
 ```
 
-> Trong file này sẽ yêu cầu bạn phải add các record URI, mà một số DNS sẽ không hỗ trợ (hoặc không hỗ trợ native). Để add record URI, tìm kiếm documentation từ DNS provider của bạn, hoặc tham khảo một số KCS sau từ Red Hat:
+> Lưu ý: File này sẽ yêu cầu bạn phải trỏ các record `URI` mà Một số DNS provider không hỗ trợ (hoặc không hỗ trợ native). Để thêm record `URI`, tìm kiếm documentation từ DNS provider của bạn. Red Hat cũng có documentation về một số DNS provider thông dụng sau:
 >
 > - Windows DNS: [KCS 7004658](https://access.redhat.com/kb/7004658)
 > - Infoblox DNS: [KCS 7056567](https://access.redhat.com/kb/7056567)
 >
-> Trong trường hợp của tôi thì Mikrotik hoàn toàn không hỗ trợ tạo record URI. Việc không có record URI sẽ khiến `ipa-client` fallback về record `SRV`, có thể dẫn đến việc truy vấn DNS nhiều hơn.
+> Trong trường hợp của tôi thì DNS của Mikrotik hoàn toàn không hỗ trợ tạo record `URI`. Việc không có record `URI` sẽ khiến `ipa-client` fallback về record `SRV`, có thể dẫn đến việc truy vấn DNS nhiều hơn.
 
-Để kiểm tra xem máy IdM có thể query các record này hay không, sử dụng lệnh `dig` như sau:
+Sau khi add xong DNS, chạy `ipa-healthcheck` để kiểm tra tình trạng của IdM. Lệnh này cũng sẽ giúp bạn kiểm tra xem bạn đã trỏ đúng các DNS record hay chưa. Trong trường hợp của tôi, `ipa-healthcheck` sẽ report lỗi record `URI` không tồn tại như sau:
+
 ```bash
-dig +short idm.haivq.local A
-dig +short -x 192.168.1.38 # Reverse DNS query
-dig +short _ldap._tcp.haivq.local SRV
-dig +short _kerberos._tcp.haivq.local SRV
-dig +short ipa-ca.haivq.local A
+$ ipa-healthcheck
+[
+  {
+    "source": "ipahealthcheck.ipa.idns",
+    "check": "IPADNSSystemRecordsCheck",
+    "result": "WARNING",
+    "uuid": "d15bbd93-18fc-41fe-9f57-eda3b2fa18f0",
+    "when": "20261222114905Z",
+    "duration": "0.080325",
+    "kw": {
+      "msg": "Expected URI record missing",
+      "key": "_kerberos.haivq.local.:krb5srv:m:tcp:idm.haivq.local."
+    }
+  },
+  {
+    "source": "ipahealthcheck.ipa.idns",
+    "check": "IPADNSSystemRecordsCheck",
+    "result": "WARNING",
+    "uuid": "764ffb50-cb49-489d-b059-b2d753a88715",
+    "when": "20261222114905Z",
+    "duration": "0.080351",
+    "kw": {
+      "msg": "Expected URI record missing",
+      "key": "_kerberos.haivq.local.:krb5srv:m:udp:idm.haivq.local."
+    }
+  },
+  {
+    "source": "ipahealthcheck.ipa.idns",
+    "check": "IPADNSSystemRecordsCheck",
+    "result": "WARNING",
+    "uuid": "cf97599e-800f-42cd-a69b-0e700616739d",
+    "when": "20261222114905Z",
+    "duration": "0.104084",
+    "kw": {
+      "msg": "Expected URI record missing",
+      "key": "_kpasswd.haivq.local.:krb5srv:m:tcp:idm.haivq.local."
+    }
+  },
+  {
+    "source": "ipahealthcheck.ipa.idns",
+    "check": "IPADNSSystemRecordsCheck",
+    "result": "WARNING",
+    "uuid": "458a68f6-9cda-4ec3-8611-e8b6efe731eb",
+    "when": "20261222114905Z",
+    "duration": "0.104108",
+    "kw": {
+      "msg": "Expected URI record missing",
+      "key": "_kpasswd.haivq.local.:krb5srv:m:udp:idm.haivq.local."
+    }
+  }
+]
 ```
 
-Sau đó, bật ACME server để sử dụng về sau:
+Nếu bạn có ý định sử dụng ACME trên IdM, bật tính năng này lên bằng lệnh sau:
 ```bash
 ipa-acme-manage enable
-```
-
-Sau khi add xong DNS, chạy `ipa-healthcheck` để kiểm tra tình trạng của IdM:
-```bash
-ipa-healthcheck
 ```
 
 ### Bước 5: Truy cập IdM
 
 Sau khi hoàn thành cài đặt, truy cập IdM qua địa chỉ đã chọn (ví dụ `https://idm.haivq.local/ipa/ui/`). Nhập username `admin` và password bạn đã điền ở trên để đăng nhập vào IdM.
 
-Có thể kiểm tra bằng CLI bằng lệnh sau
+Có thể kiểm tra bằng CLI trên máy IdM bằng lệnh sau
 
 ```bash
 kinit admin
 ```
 
 Sau khi nhập password, sử dụng `klist` để kiểm tra. Kết quả có thể trông như sau:
-```
+```bash
 $ klist
 Ticket cache: KCM:1000
 Default principal: admin@HAIVQ.LOCAL
@@ -266,17 +316,20 @@ Các common practice ở đây đều không bắt buộc, nhưng khi đã tích
 
 > Lưu ý rằng sau khi bạn tắt HBAC rule `allow_all` này mà không tạo HBAC rule khác thì không user nào có quyền truy cập bất kì máy chủ nào trong hệ thống. Nếu bạn muốn thử, hãy giữ nguyên HBAC rule này và tắt nó đi ở sau khi bạn đã tạo HBAC rule ở [phần 2]((/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac)).
 
-Mặc định IdM có một rule HBAC default là `allow_all`, cho phép TẤT CẢ user truy cập vào TẤT CẢ các host đã đăng kí vào. Dù rule `allow_all` này không cho phép người dùng có quyền `sudo`, nhưng vẫn khá nguy hiểm nếu cho phép user có thể login được tất cả các máy.
+Mặc định IdM có một rule HBAC default là `allow_all`, cho phép **TẤT CẢ** user truy cập vào TẤT CẢ các host đã đăng kí vào. Dù rule `allow_all` này không cho phép người dùng có quyền `sudo`, nhưng vẫn khá nguy hiểm nếu cho phép user có thể login được tất cả các máy. Dùng lệnh sau để tắt rule HBAC này:
+
+```bash
+ipa hbacrule-disable allow_all
+```
 
 ## Chặn anonymous LDAP bind
 
-Mặc định, IdM cho phép anonymous LDAP bind và một số thông tin trong Directory Server có thể được truy vấn mà không cần xác thực, tuỳ thuộc vào cấu hình Access Control Instructions (ACI). Điều này có thể khiến người dùng không được uỷ quyền thu thập danh sách tài khoản và một số thông tin khác trong hệ thống.
+Mặc định, IdM cho phép anonymous LDAP bind và một số thông tin trong Directory Server có thể được truy vấn mà không cần xác thực. Điều này có thể khiến người dùng chưa uỷ quyền thu thập danh sách tài khoản và một số thông tin khác trong hệ thống.
 
 Để hạn chế việc này, chúng ta sẽ cấu hình Directory Server chỉ cho phép anonymous access tới Root DSE, chỉ phục vụ việc phát hiện các tính năng và thông tin cơ bản của LDAP server mà thôi.
 
 Chạy lệnh sau trên máy IdM:
 ```bash
-$ LDAPTLS_CACERT=/etc/ipa/ca.crt \
 ldapmodify -x \
   -D "cn=Directory Manager" \
   -W \
@@ -320,7 +373,7 @@ Additional information: Anonymous access is not allowed.
 
 ## Tắt Schema Compatibility (`compat`) plugin nếu không dùng
 
-Nếu hệ thống của bạn không còn các LDAP consumer theo chuẩn [RFC2307](https://www.rfc-editor.org/info/rfc2307/), ví dụ như dùng [NIS](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/6/html/identity_management_guide/nis#about-nis) hay các phiên bản UNIX/Linux cổ lỗ sĩ như Solaris thì không cần thiết phải bật plugin `compat` trên Directory Server nữa.
+Nếu hệ thống của bạn không còn các LDAP consumer theo chuẩn [RFC2307](https://www.rfc-editor.org/info/rfc2307/), ví dụ như [NIS](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/6/html/identity_management_guide/nis#about-nis) hay các phiên bản UNIX/Linux cổ lỗ sĩ như Solaris thì không cần thiết phải bật plugin `compat` trên Directory Server nữa.
 
 Chạy command sau để tắt tính năng này đi (lưu ý rằng bước này cũng sẽ đòi password của Directory Server):
 
