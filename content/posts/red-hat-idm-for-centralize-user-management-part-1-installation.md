@@ -238,7 +238,7 @@ ipa-healthcheck
 
 ### Bước 5: Truy cập IdM
 
-Sau khi hoàn thành cài đặt, truy cập IdM qua địa chỉ đã chọn (ví dụ `https://idm.haivq.local/ipa/ui/`). Nhập username `admin` và password bạn đã điền ở trên để đăng nhập vài IdM.
+Sau khi hoàn thành cài đặt, truy cập IdM qua địa chỉ đã chọn (ví dụ `https://idm.haivq.local/ipa/ui/`). Nhập username `admin` và password bạn đã điền ở trên để đăng nhập vào IdM.
 
 Có thể kiểm tra bằng CLI bằng lệnh sau
 
