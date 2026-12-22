@@ -169,9 +169,9 @@ privileged: False
 
 Giờ bạn có thể sử dụng thông tin này để kết nối ứng dụng vào IdM. Với trường hợp Synology, bạn đọc hướng dẫn sau để [NAS join LDAP](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_join?version=7) và [cấu hình LDAP sau khi join](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_configuration?version=7)
 
-> Lưu ý: System account ngay sau khi tạo có quyền hạn rất giới hạn, chỉ phục vụ việc lấy thông tin của user/group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Giả sử người dùng được sync từ LDAP muốn đổi mật khẩu, họ bắt buộc phải truy cập vào IdM để đổi, hoặc bạn 
+> Lưu ý: System account ngay sau khi tạo có quyền hạn rất giới hạn, chỉ phục vụ việc lấy thông tin của user/group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Người dùng phải chủ động thay đổi mật khẩu thông qua giao diện đổi mật khẩu của IdM.
 >
-> Link đổi mật khẩu của IdM (theo ví dụ) là: `https://idm.haivq.local/ipa/ui/reset_password.html`
+> Link đổi mật khẩu của IdM (theo ví dụ đã quy ước) là: `https://idm.haivq.local/ipa/ui/reset_password.html`
 
 # Chủ đề 5: Tích hợp Kerberos để làm authentication server cho các dịch vụ khác
 
@@ -199,13 +199,19 @@ Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này đ�
 
 ## Đặc biệt: Cấu hình Kerberos cho Windows
 
-OK giờ bạn đã cấu hình Kerberos vào NAS (như tôi là sử dụng Synology) và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình hướng dẫn cho Windows hiểu địa chỉ của Kerberos ở đâu, auth qua địa chỉ nào thì mới lấy được Kerberos ticket.
+OK giờ bạn đã cấu hình Kerberos vào NAS (như tôi là sử dụng Synology) và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình để Windows xác định được KDC địa chỉ ở đâu thì mới lấy được Kerberos ticket.
 
-> Bạn có thể thắc mắc tại sao Synology đã cấu hình LDAP rồi mà vẫn phải cài đặt Kerberos cho Windows. Giải thích ngắn gọn cho câu chuyện này là:
+> Bạn có thể thắc mắc tại sao Synology đã cấu hình LDAP rồi mà vẫn phải cấu Kerberos trên Windows. Giải thích ngắn gọn cho câu chuyện này là:
 >
-> Authentication SMB trên Windows không gửi trực tiếp password của người dùng cho SMB server trong quá trình xác thực. Vì vậy, NAS không thể đơn giản lấy password đó để thực hiện LDAP Bind như các ứng dụng thông thường mà cần phải kết nối tới Kerberos để lấy ticket login, rồi sau đó NAS sẽ xác minh ticket đó thông qua keytab của dịch vụ mà không cần biết password của người dùng. Tóm lại đây là một tính năng bảo mật để hạn chế gửi password qua lại giữa các dịch vụ.
+> Thông thường, một ứng dụng có thể sử dụng username và password do người dùng cung cấp để thực hiện LDAP Bind tới Directory Server và xác thực người dùng.
 >
-> Cơ chế authenticaion giữa Windows - NAS - IdM Kerberos sẽ trông như sau:
+> Tuy nhiên, khi truy cập SMB từ Windows, các cơ chế authentication phổ biến như NTLM và Kerberos không gửi trực tiếp password của người dùng tới SMB server. Vì vậy, NAS không thể đơn giản lấy password đó để thực hiện LDAP Bind như các ứng dụng thông thường.
+> 
+> Trong trường hợp này, chúng ta sẽ tận dụng Kerberos có sẵn trên IdM. Windows sẽ request một service ticket từ Kerberos KDC của IdM, sau đó gửi ticket này tới NAS khi truy cập SMB. NAS sử dụng keytab của dịch vụ để xác minh ticket và kiểm tra quyền truy cập thư mục dựa trên danh tính của người dùng.
+>
+> Như vậy, LDAP giúp NAS tra cứu thông tin user và group, Kerberos đảm nhiệm việc xác thực, còn quyền truy cập dữ liệu cụ thể sẽ được quyết định bởi ACL trên NAS.
+>
+> Cơ chế xác thực giữa Windows - NAS - IdM Kerberos sẽ trông như sau:
 >
 > ```mermaid
 > sequenceDiagram
@@ -234,6 +240,8 @@ ksetup /addkdc HAIVQ.LOCAL idm.haivq.local
 ksetup /addkpasswd HAIVQ.LOCAL idm.haivq.local
 ```
 
+Sau khi cấu hình xong Realm, theo [hướng dẫn của Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc), bạn sẽ phải **restart lại Windows** để đảm bảo Windows có thể sử dụng được Realm vừa tạo. Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server SMB.
+
 Sau khi cài đặt xong, mở một cửa sổ terminal và login thử như sau:
 ```powershel
 runas /netonly /user:haivu@HAIVQ.LOCAL powershell.exe
@@ -244,8 +252,6 @@ Khi cửa sổ PowerShell mới mở ra, chạy lệnh sau để kiểm tra có 
 klist get cifs/nas.haivq.local
 net view \\nas.haivq.local
 ```
-
-Sau khi add xong, theo [hướng dẫn của Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc), bạn sẽ phải **restart lại Windows** để đảm bảo Windows có thể sử dụng được Realm vừa tạo. Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server Samba.
 
 > Lưu ý:
 > - Khi kết nối tới SMB, user phải là `username@REALM` chứ không thể dùng mỗi `username`, ví dụ `haivq@HAIVQ.LOCAL`
