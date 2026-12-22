@@ -173,7 +173,7 @@ Như mô tả ở trên, ta có thể hoàn toàn phân quyền trực tiếp ch
 Ta có thể phân chia như sau:
 - Tất cả mọi người đều có thể truy cập các server `dev-servers`.
 - Group `sys-admins` có toàn quyền truy cập và chạy tất cả các lệnh tất cả các server.
-- Group `db-admins` có thể truy cập vào nhóm `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl restart postgres` hoặc `psql`
+- Group `db-admins` có thể truy cập vào `prod-postgres-servers` và `prod-redis-servers`, được phép sử dụng `systemctl` dưới quyền `root` để quản lý các database service tương ứng, cũng như sử dụng `psql` dưới quyền `postgres` và `redis-cli` dưới quyền `redis`.
 - Group `app-lead-devs` được truy cập vào `prod-app-servers` và `prod-rabbit-servers` và tương tác với `systemctl` để deploy, restart app và check status của app nếu cần
 
 Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user không chỉ kế thừa quyền truy cập từ group con mà còn kế thừa cả quyền của group cha. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
@@ -184,7 +184,7 @@ Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết 
 Tương tự về phía host group, ta tạo thêm 2 group sau cho dễ quản lý:
 
 - Host Group `prod-servers` nhằm ám chỉ toàn bộ server production, sẽ chứa toàn bộ các host group production đã tạo ở trên.
-- Host Group `project-server` sẽ chứa `dev-servers` và `prod-servers`, tức toàn bộ server trong project.
+- Host Group `project-servers` sẽ chứa `dev-servers` và `prod-servers`, tức toàn bộ server trong project.
 
 ### Thiết lập HBAC và `sudo` rule
 
@@ -220,7 +220,7 @@ Sau đó ta cần thêm các `sudo` command group tương ứng:
 | | `/usr/bin/systemctl --no-pager status myapp.service` |
 | `app-deploy-commands` | `/usr/local/bin/deploy-myapp.sh` |
 
-> Note: Mặc dù trong `sudo` command ghi full path kiểu `/usr/bin/psql`, nhưng nếu path ứng dụng đó của bạn được đặt trong biến môi trường `$PATH`, ví dụ `PATH=/usr/bin:/usr/local/bin:/bin` thì bạn vẫn có thể chạy lệnh `psql` mà không cần full path như thường.
+> Lưu ý: Khi khai báo Sudo Command trong IdM, ta cần sử dụng đường dẫn đầy đủ tới executable, ví dụ `/usr/bin/psql`. Khi sử dụng, người dùng vẫn có thể chạy `sudo -u postgres psql` nếu `sudo` phân giải được executable tương ứng thông qua biến môi trường `PATH`.
 
 Lúc này ta có thể tạo các rule HBAC như sau:
 
@@ -264,12 +264,12 @@ Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ
 
 Sau khi tạo xong HBAC rule và `sudo` rule, ta có thể kiểm tra phân quyền đã chính xác hay chưa thông qua `ipa hbactest`. Theo như mong muốn ban đầu, kết quả phân quyền sẽ được minh hoạ theo bảng sau:
 
-| User | Dev | Prod DB | Prod App |
-|---|---|---|---|
-| sys-admin | ✅ | ✅ | ✅ |
-| db-admin | ✅ | ✅ | ❌ |
-| app-dev | ✅ | ❌ | ❌ |
-| app-lead-dev | ✅ | ❌ | ✅ |
+| User Group | Dev | Prod DB | Prod App | Prod RabbitMQ | Prod LB |
+|---|:---:|:---:|:---:|:---:|:---:|
+| `sys-admins` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `db-admins` | ✅ | ✅ | ❌ | ❌ | ❌ |
+| `app-devs` | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `app-lead-devs` | ✅ | ❌ | ✅ | ✅ | ❌ |
 
 Trước khi kiểm tra phân quyền, nếu bạn chưa tắt rule HBAC `allow_all`, hãy tắt rule này trước:
 ```bash

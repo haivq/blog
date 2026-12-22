@@ -190,7 +190,8 @@ ipa service-add cifs/nas.haivq.local
 ipa-getkeytab -k /tmp/cifs_nas_synology.keytab -p cifs/nas.haivq.local
 ```
 
-Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, giờ bạn có thể đăng nhập vào Samba bằng user/password trên LDAP. Xem [hướng dẫn sau để cấu hình Kerberos trên Synology NAS](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7)
+Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, NAS đã có thể xác thực Kerberos service
+ticket dành cho dịch vụ SMB, xem [hướng dẫn sau để cấu hình Kerberos trên Synology NAS](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7).
 
 > Lưu ý:
 > - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương ssh key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
