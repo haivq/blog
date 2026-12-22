@@ -258,6 +258,11 @@ Sau khi tạo xong HBAC rule và `sudo` rule, ta có thể kiểm tra phân quy�
 | app-dev | ✅ | ❌ | ❌ |
 | app-lead-dev | ✅ | ❌ | ✅ |
 
+Trước khi kiểm tra phân quyền, nếu bạn chưa tắt rule HBAC `allow_all`, hãy tắt rule này trước:
+```bash
+ipa hbacrule-disable allow_all
+```
+
 Ví dụ, để kiểm tra `dev-01` truy cập được `prod-db-server-01.haivq.local` bằng `ssh` hay không, ta sẽ test như sau:
 
 ```bash
@@ -287,9 +292,10 @@ $ ipa hbactest \
 Access granted: True
 ```
 
-Sau khi kiểm tra xong phân quyền, nếu bạn chưa tắt rule HBAC `allow_all`, đừng quên disable nó đi bằng câu lệnh sau:
+Tuy nhiên việc test `sudo` như trên chỉ đảm bảo rằng user `sysadmin-01` có thể chạy `sudo` thôi chứ không kiểm tra được họ được dùng command nào với sudo. Để kiểm tra cụ thể, `ssh` vào máy `prod-app-server-01.haivq.local` và chạy lệnh sau để kiểm tra:
+
 ```bash
-ipa hbacrule-disable allow_all
+sudo -l
 ```
 
 # Tổng kết phần 2

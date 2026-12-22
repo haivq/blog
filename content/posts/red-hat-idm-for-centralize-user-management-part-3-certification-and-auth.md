@@ -180,6 +180,9 @@ Sẽ có nhiều trường hợp ứng dụng sẽ chỉ sử dụng LDAP để 
 Để sinh cấu hình dịch vụ và sinh Kerberos keytab, có thể truy cập [link sau để cấu hình trên Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-configuring_kerberos_authentication_indicator_policies#associating-authentication-indicators-with-an-idm-service-using-idm-web-ui), hoặc bạn có thể sử dụng CLI theo ví dụ như sau (ví dụ tôi muốn cấu hình Kerberos cho Samba server):
 
 ```bash
+# Đăng kí NAS vào danh sách host
+ipa host-add nas.haivq.local
+
 # Đăng kí dịch vụ mới lên IdM
 ipa service-add cifs/nas.haivq.local
 
@@ -192,14 +195,38 @@ Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này đ�
 > Lưu ý:
 > - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương ssh key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
 > - Việc chạy lại `ipa-getkeytab` với cùng service principal theo mặc định có thể khiến keytab đang được sử dụng mất hiệu lực.
+> - Tính năng SMB authentication thông qua Kerberos khi Synology NAS join LDAP directory yêu cầu DSM 7.4 trở lên hoặc DSM Enterprise (PAS).
 
 ## Đặc biệt: Cấu hình Kerberos cho Windows
 
-OK giờ bạn đã cấu hình Kerberos vào NAS, và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình hướng dẫn cho Windows hiểu địa chỉ của Kerberos ở đâu, auth qua địa chỉ nào thì mới lấy được Kerberos ticket.
+OK giờ bạn đã cấu hình Kerberos vào NAS (như tôi là sử dụng Synology) và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình hướng dẫn cho Windows hiểu địa chỉ của Kerberos ở đâu, auth qua địa chỉ nào thì mới lấy được Kerberos ticket.
 
-> Lưu ý: Chỉ có thể sử dụng Kerberos để làm auth cho các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
+> Bạn có thể thắc mắc tại sao Synology đã cấu hình LDAP rồi mà vẫn phải cài đặt Kerberos cho Windows. Giải thích ngắn gọn cho câu chuyện này là:
+>
+> Authentication SMB trên Windows không gửi trực tiếp password của người dùng cho SMB server trong quá trình xác thực, vì vậy, NAS không thể đơn giản lấy password đó để thực hiện LDAP Bind như các ứng dụng thông thường mà cần phải kết nối tới Kerberos để lấy ticket login, rồi sau đó NAS sẽ xác minh ticket đó thông qua keytab của dịch vụ mà không cần biết password của người dùng. Tóm lại đây là một tính năng bảo mật để hạn chế gửi password qua lại giữa các dịch vụ.
+>
+> Cơ chế authenticaion giữa Windows - NAS - IdM Kerberos sẽ trông như sau:
 
-Để cấu hình Kerberos cho Windows, hãy chạy các lệnh sau trong Admin terminal (sửa thông tin theo server IdM):
+```mermaid
+sequenceDiagram
+    participant W as Windows
+    participant K as IdM KDC
+    participant N as Synology NAS
+    participant L as IdM LDAP
+
+    W->>K: Request TGT
+    K-->>W: TGT
+    W->>K: Request CIFS service ticket
+    K-->>W: Service ticket
+    W->>N: SMB session with Kerberos ticket
+    N->>N: Validate ticket using keytab
+    N->>L: Resolve user and groups
+    L-->>N: Identity information
+    N->>N: Check share permissions
+    N-->>W: Allow or deny access
+```
+
+Để cấu hình Kerberos cho Windows, hãy chạy các lệnh sau trong Admin terminal (sửa thông tin theo server IdM) để thêm Realm vào Windows:
 
 ```powershell
 ksetup /setrealm HAIVQ.LOCAL
@@ -218,12 +245,12 @@ klist get cifs/nas.haivq.local
 net view \\nas.haivq.local
 ```
 
-Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server Samba.
+Sau khi add xong, theo [hướng dẫn của Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc), bạn sẽ phải **restart lại Windows** để đảm bảo Windows có thể sử dụng được Realm vừa tạo. Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server Samba.
 
 > Lưu ý:
->
-> - User phải là `username@REALM` chứ không thể dùng mỗi `username`
-> - Nếu vẫn chưa đăng nhập được thì bạn nên restart Windows
+> - Khi kết nối tới SMB, user phải là `username@REALM` chứ không thể dùng mỗi `username`, ví dụ `haivq@HAIVQ.LOCAL`
+> - Tôi mới thử trên Windows 11 Pro, chưa thử với bản Home. Nếu bạn gặp vấn đề với Windows 11 Home, vui lòng liên hệ với tôi để cập nhật bài blog này
+> - Chỉ có thể sử dụng Kerberos để làm auth cho các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
 
 # Tổng kết
 
@@ -243,3 +270,5 @@ Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào se
   - [Configure Domain/LDAP Settings](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_configuration?version=7)
   - [Kerberos Settings](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7)
   - [How to let LDAP users access data via SMB](https://kb.synology.com/en-global/DSM/tutorial/smb_authentication_for_ldap_users)
+- [Windows Server documentation](https://learn.microsoft.com/en-us/windows-server/)
+  - [ksetup addkdc](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc)

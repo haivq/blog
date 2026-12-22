@@ -36,7 +36,7 @@ images:
 Câu chuyện bắt đầu từ việc một khách hàng yêu cầu quản lý user tập trung cho toàn bộ RHEL fleet, ngoài ra còn phải quản lý về quyền hạn, về password policy, sâu xa hơn là tích hợp với các hệ thống khác như quản lý login OpenShift, vân vân. Tất cả những tiêu chí trên vô cùng phù hợp với sản phẩm [Red Hat Identity Management](https://access.redhat.com/products/red-hat-identity-management/) (giờ gọi là IdM cho ngắn). Mô tả thì dài dòng, nhưng tôi có thể tóm gọn một vài tính năng của nó ở đây:
 
 - Quản lý user tập trung: Admin tạo user 1 lần, người dùng có thể sử dụng user đó để đăng nhập vào các máy RHEL đã đăng kí tới IdM server.
-- Quản lý quyền hạn truy cập của user và quyền `sudo` tới từng RHEL host: Admin phân quyền người dùng hoặc một nhóm người dùng truy cập tới từng máy hoặc một nhóm máy, cho phép họ tương tác giới hạn với `sudo`, ví dụ như chỉ cho `sudo systemctl restart posgresql` chẳng hạn.
+- Quản lý quyền hạn truy cập của user và quyền `sudo` tới từng RHEL host: Admin phân quyền người dùng hoặc một nhóm người dùng truy cập tới từng máy hoặc một nhóm máy, cho phép họ tương tác giới hạn với `sudo`, ví dụ như chỉ cho `sudo systemctl restart postgresql` chẳng hạn.
 - Cho phép các ứng dụng khác sử dụng IdM làm user database qua [LDAP](https://docs.redhat.com/en/documentation/red_hat_directory_server/13/html/planning_and_designing_directory_server/introduction-to-directory-services#about-ldap): LDAP khá thông dụng rồi, nên các ứng dụng khác có thể chọc vào IdM để lấy ra list user và auth trên list user đó luôn.
 - Cung cấp tính năng cấp certificate và quản lý vòng đời của certificate thông qua Dogtag PKI. Ngoài ra Dogtag còn hỗ trợ [ACME](https://www.rfc-editor.org/info/rfc8555/), tức nếu bạn có [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/) thì có thể tự động issue ra certificate từ IdM mà không cần phải thủ công ngồi renew và cấp lại cert hàng năm nữa.
 - (và nhiều tính năng khác mà chúng ta sẽ không đề cập đến... vui lòng đọc thêm tại [link này](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/plan-overview_of_idm_and_access_control_in_rhel#introduction-to-idm))
@@ -48,6 +48,31 @@ Ban đầu tôi chỉ nghĩ đơn giản rằng, chắc phải có hệ thống 
 - Cần có một nền tảng phổ biến chung để cấp user cho tất cả người dùng
 
 Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là tiện đấy chứ, dù quả thật như vậy khá overkill trong môi trường homelab có vài người dùng. Tiện thể tôi cũng cài thêm Keycloak nữa để làm SSO cho các ứng dụng trong homelab, nhưng chúng ta sẽ nhắc đến câu chuyện đó vào một tương lai khác.
+
+# Mô tả sơ qua kiến trúc IdM
+
+Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây dựng. Tôi xin minh hoạ kiến trúc hướng tới như sau:
+
+```mermaid
+flowchart TB
+    Client["RHEL Client"]
+    NAS["Synology NAS"]
+    K8S["Kubernetes/OpenShift"]
+
+    subgraph IdM["Red Hat Identity Management"]
+        LDAP["389 Directory Server"]
+        KDC["MIT Kerberos"]
+        CA["Dogtag PKI"]
+        API["Web UI / API"]
+    end
+
+    Client -->|Identity lookup| LDAP
+    Client -->|Authentication| KDC
+    NAS -->|Users and groups| LDAP
+    NAS -->|SMB authentication| KDC
+    K8S -->|ACME| CA
+    API --> LDAP
+```
 
 # Cài đặt IdM
 
@@ -93,7 +118,9 @@ Theo tài liệu ta có thể [sử dụng Ansible](https://docs.redhat.com/en/d
 
 ### Bước 1: Chọn realm và domain phù hợp
 
-> Lưu ý: Trong bài viết này, tôi sẽ lấy domain của tôi là `haivq.local`. Vui lòng thay đổi domain này thành domain thực tế của bạn.
+> Lưu ý: Trong bài viết này, tôi sẽ lấy domain của tôi là `haivq.local` do đặc thù của hệ thống homelab hiện tại. Nếu bạn dự định xây dựng một hệ thống mới từ đầu, vui lòng chọn một domain phù hợp hơn, ví dụ như `lab.haivq.com` thay vì dùng domain `.local` để tránh xung đột với mDNS.
+>
+> Chú ý: không chọn trùng với domain và realm của dịch vụ khác, ví dụ như bạn đã cài đặt [Microsoft Active Directory (AD)](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview) hoặc [Samba AD](https://wiki.samba.org/index.php/Setting_up_Samba_as_an_Active_Directory_Domain_Controller) thì phải né realm và domain của AD ra, tránh các lỗi do chồng lấn domain gây ra, và trong tương lai có thể trust và sync user từ AD về.
 
 Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM. Ví dụ tôi sẽ chọn như sau:
 
@@ -103,8 +130,6 @@ Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM.
 
 Ghi nhớ lấy thông tin này.
 
-> Trong bài viết này, tôi sử dụng `haivq.local` do đặc thù của hệ thống homelab hiện tại. Nếu bạn đang xây dựng hệ thống mới, tôi khuyến nghị sử dụng một subdomain thuộc domain mà bạn sở hữu, ví dụ `haivq.localdomain`, để tránh xung đột với mDNS.
->
 > Chú ý không chọn trùng với domain và realm của dịch vụ khác, ví dụ như bạn có [Active Directory](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview) (AD) trong hệ thống thì phải né realm và domain của AD ra, tránh các lỗi do chồng lấn domain gây ra, và trong tương lai có thể trust và sync user từ AD về.
 
 Sau đó, sửa file `/etc/hosts` và đặt IP IdM server phân giải ra server domain của bạn. Giả sử IP server của tôi là `192.168.1.38` thì thêm 1 entry vào file hosts như sau:
@@ -163,6 +188,8 @@ ipa-server-install \
   --unattended
 ```
 
+> Trong ví dụ này tôi truyền trực tiếp password vào command để minh hoạ các tham số cài đặt. Khi triển khai thực tế, bạn nên cân nhắc sử dụng interactive installation hoặc cơ chế quản lý secret phù hợp để tránh password xuất hiện trong `history`.
+
 Đợi một lúc để installer làm việc của mình. Khi cài xong thì installer cho bạn 1 file các record DNS ở địa chỉ `/tmp/ipa.system.records.<random_characters>.db` mà bận cần phải add vào DNS server. Add tất cả các record đó vào DNS server.
 
 Một ví dụ nội dung của file DNS record:
@@ -189,6 +216,15 @@ ipa-ca.haivq.local. 3600 IN A 192.168.1.38
 > - Infoblox DNS: [KCS 7056567](https://access.redhat.com/kb/7056567)
 >
 > Trong trường hợp của tôi thì Mikrotik hoàn toàn không hỗ trợ tạo record URI. Việc không có record URI sẽ khiến `ipa-client` fallback về record `SRV`, có thể dẫn đến việc truy vấn DNS nhiều hơn.
+
+Để kiểm tra xem máy IdM có thể query các record này hay không, sử dụng lệnh `dig` như sau:
+```bash
+dig +short idm.haivq.local A
+dig +short -x 192.168.1.38 # Reverse DNS query
+dig +short _ldap._tcp.haivq.local SRV
+dig +short _kerberos._tcp.haivq.local SRV
+dig +short ipa-ca.haivq.local A
+```
 
 Sau đó, bật ACME server để sử dụng về sau:
 ```bash
