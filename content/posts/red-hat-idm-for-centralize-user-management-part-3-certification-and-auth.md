@@ -206,25 +206,25 @@ OK giờ bạn đã cấu hình Kerberos vào NAS (như tôi là sử dụng Syn
 > Authentication SMB trên Windows không gửi trực tiếp password của người dùng cho SMB server trong quá trình xác thực, vì vậy, NAS không thể đơn giản lấy password đó để thực hiện LDAP Bind như các ứng dụng thông thường mà cần phải kết nối tới Kerberos để lấy ticket login, rồi sau đó NAS sẽ xác minh ticket đó thông qua keytab của dịch vụ mà không cần biết password của người dùng. Tóm lại đây là một tính năng bảo mật để hạn chế gửi password qua lại giữa các dịch vụ.
 >
 > Cơ chế authenticaion giữa Windows - NAS - IdM Kerberos sẽ trông như sau:
-
-```mermaid
-sequenceDiagram
-    participant W as Windows
-    participant K as IdM KDC
-    participant N as Synology NAS
-    participant L as IdM LDAP
-
-    W->>K: Request TGT
-    K-->>W: TGT
-    W->>K: Request CIFS service ticket
-    K-->>W: Service ticket
-    W->>N: SMB session with Kerberos ticket
-    N->>N: Validate ticket using keytab
-    N->>L: Resolve user and groups
-    L-->>N: Identity information
-    N->>N: Check share permissions
-    N-->>W: Allow or deny access
-```
+>
+> ```mermaid
+> sequenceDiagram
+>     participant W as Windows
+>     participant K as IdM KDC
+>     participant N as Synology NAS
+>     participant L as IdM LDAP
+> 
+>     W->>K: Request TGT
+>     K-->>W: TGT
+>     W->>K: Request CIFS service ticket
+>     K-->>W: Service ticket
+>     W->>N: SMB session with Kerberos ticket
+>     N->>N: Validate ticket using keytab
+>     N->>L: Resolve user and groups
+>     L-->>N: Identity information
+>     N->>N: Check share permissions
+>     N-->>W: Allow or deny access
+> ```
 
 Để cấu hình Kerberos cho Windows, hãy chạy các lệnh sau trong Admin terminal (sửa thông tin theo server IdM) để thêm Realm vào Windows:
 
