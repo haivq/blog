@@ -55,11 +55,9 @@ Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây
 
 ```mermaid
 ---
-title: "Kiến trúc IdM"
+title: "Kiến trúc hệ thống xoay quanh IdM"
 config:
     lineHops: arc
-    flowchart:
-        curve: linear
 ---
 flowchart TB
     Client["RHEL Servers"]
