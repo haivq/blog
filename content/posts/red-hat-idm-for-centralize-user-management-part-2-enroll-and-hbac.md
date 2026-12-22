@@ -44,7 +44,7 @@ Vậy là ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-
 
 Yêu cầu về phía client sẽ không nhiều như phía server. Tham khảo những yêu cầu dưới đây:
 
-  - Bất kì bản Linux nào cài đặt được `ipa-client`, tức không chỉ RHEL hay [Fedora](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) mà có gồm [Ubuntu](https://manpages.ubuntu.com/manpages/resolute/man1/ipa-client-install.1.html) hay [Debian](https://manpages.debian.org/unstable/freeipa-client/ipa-client-install.1.en.html).
+  - Bất kì bản Linux nào cài đặt được `ipa-client`, tức không chỉ RHEL hay [Fedora](https://packages.fedoraproject.org/pkgs/freeipa/freeipa-client/) mà còn có [Ubuntu](https://manpages.ubuntu.com/manpages/resolute/man1/ipa-client-install.1.html) hay [Debian](https://manpages.debian.org/unstable/freeipa-client/ipa-client-install.1.en.html).
   - Kết nối tới DNS server tập trung, cùng DNS server mà IdM server đã kết nối tới, để `ipa-client` tự động phát hiện server IdM.
   - Mở các cổng để kết nối tới IdM server, tương ứng với các port đã mở của IdM Server. Nếu bạn đặt rule `firewalld` hay firewall rule ở các thiết bị firewall khác để chặn egress traffic ở các cổng này, vui lòng điều chỉnh:
     - 80, 443 - TCP: Kết nối tới API cho IdM
@@ -173,10 +173,10 @@ Như mô tả ở trên, ta có thể hoàn toàn phân quyền trực tiếp ch
 Ta có thể phân chia như sau:
 - Tất cả mọi người đều có thể truy cập các server `dev-servers`.
 - Group `sys-admins` có toàn quyền truy cập và chạy tất cả các lệnh tất cả các server.
-- Group `db-admins` có thể truy cập và nhóm `dev-servers`, `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` cho trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl --user postgres restart postgres` hoặc `psql`
+- Group `db-admins` có thể truy cập vào nhóm `dev-servers`, `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl restart postgres` hoặc `psql`
 - Group `app-lead-devs` được truy cập vào `prod-app-servers` và `prod-rabbit-servers` và tương tác với `systemctl` để deploy, restart app và check status của app nếu cần
 
-Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user ngoài kế thừa quyền truy cập từ group con mà còn kế thừa cả quyền của group cha. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
+Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user không chỉ kế thừa quyền truy cập từ group con mà còn kế thừa cả quyền của group cha. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
 
 - Tạo group `app-lead-devs` sẽ là group con của `app-devs`, thừa kế toàn bộ quyền của group cha.
 - Thêm 1 group cha lớn tên là `project-members`, chứa toàn bộ các group `sys-admins`, `db-admins`, `app-devs`. Không cần phải chứa `app-lead-devs` nữa vì group này đã là con của `app-devs`.
@@ -192,7 +192,7 @@ Lúc này ta có thể tạo các rule HBAC như sau:
 
 | Tên                                           | User group        | Host group                                    | Service group     |
 |-----------------------------------------------|-------------------|-----------------------------------------------|-------------------|
-| `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`          |
+| `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`, `admin`          |
 | `allow_sys_admins_access_all_servers`         | `sys-admins`      | Tất cả host group                             | `common`, `admin` |
 | `allow_db_admins_access_prod_db_servers`      | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` | `common`, `admin` |
 | `allow_app_lead_devs_access_prod_app_servers` | `app-lead-devs` | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
@@ -258,7 +258,7 @@ Sau khi tạo xong HBAC rule và `sudo` rule, ta có thể kiểm tra phân quy�
 | app-dev | ✅ | ❌ | ❌ |
 | app-lead-dev | ✅ | ❌ | ✅ |
 
-Ví dụ, để kiểm tra `dev-01` truy cập được `prod-db-server-01.haivq.local` bằng `ssh` hay không, ta sẽ test nhu sau với kết quả:
+Ví dụ, để kiểm tra `dev-01` truy cập được `prod-db-server-01.haivq.local` bằng `ssh` hay không, ta sẽ test như sau:
 
 ```bash
 $ ipa hbactest \
@@ -268,17 +268,29 @@ $ ipa hbactest \
 Access granted: False
 ```
 
-Test thêm trường hợp `sysadmin-01` truy cập được `prod-app-server-01.haivq.local` bằng `cockpit`
+Test thêm trường hợp `sysadmin-01` truy cập được `prod-app-server-01.haivq.local` bằng `cockpit` hay không:
 
 ```bash
 $ ipa hbactest \
   --user=sysadmin-01 \
-  --host=prod-db-server-01.haivq.local \
+  --host=prod-app-server-01.haivq.local \
   --service=cockpit
 Access granted: True
 ```
 
+Test trường hợp `sysadmin-01` có `sudo` được trên `prod-app-server-01.haivq.local` hay không:
+```bash
+$ ipa hbactest \
+  --user=sysadmin-01 \
+  --host=prod-app-server-01.haivq.local \
+  --service=sudo
+Access granted: True
+```
 
+Sau khi kiểm tra xong phân quyền, nếu bạn chưa tắt rule HBAC `allow_all`, đừng quên disable nó đi bằng câu lệnh sau:
+```bash
+ipa hbacrule-disable allow_all
+```
 
 # Tổng kết phần 2
 

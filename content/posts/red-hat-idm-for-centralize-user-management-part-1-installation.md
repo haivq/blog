@@ -146,8 +146,8 @@ Cài đặt hostname của IdM server cho trùng với hostname đã chọn ở 
 > Nhiều người cài đặt máy không quan tâm tới hostname, nhưng việc có một hostname có ý nghĩa sẽ giúp bạn quản trị hạ tầng dễ hơn rất nhiều. Có một common practice mà tôi hay áp dụng, là sẽ tạo luôn record `A` trỏ IP tới hostname của host và record [`PTR` để reverse DNS query ngược từ IP ra hostname](https://datatracker.ietf.org/doc/html/rfc1035#section-3.5). Trong case này, tôi đã đặt hostname của máy là `idm.haivq.local` ở IP `192.168.1.38`, lúc này tôi sẽ tạo 2 record `A` và `PTR` như sau:
 >
 >```
->home-server-2.haivq.local A 192.168.1.38
->38.1.168.192.in-addr.arpa PTR home-server-2.haivq.local
+>idm.haivq.local A 192.168.1.38
+>38.1.168.192.in-addr.arpa PTR idm.haivq.local
 >```
 
 ### Bước 4: Cài đặt IdM
@@ -240,7 +240,11 @@ Mặc định, IdM cho phép anonymous LDAP bind và một số thông tin trong
 
 Chạy lệnh sau trên máy IdM:
 ```bash
-ldapmodify -x -D "cn=Directory Manager" -W -h idm.haivq.local -p 389
+$ LDAPTLS_CACERT=/etc/ipa/ca.crt \
+ldapmodify -x \
+  -D "cn=Directory Manager" \
+  -W \
+  -H ldaps://idm.haivq.local:636
 ```
 
 Lệnh này sẽ đòi password của Directory Server, lưu ý rằng password của IPA admin và Directory Server là khác nhau. Chú ý nhập đúng password nếu bạn đặt password của 2 cái này khác nhau. Nếu nhập đúng password, thì terminal sẽ dừng lại ở 1 dòng trống. Lúc ấy, paste nội dung sau vào để sửa `nsslapd-allow-anonymous-access` attribute:

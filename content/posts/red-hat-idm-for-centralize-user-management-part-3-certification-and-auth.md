@@ -69,7 +69,7 @@ Tôi sẽ không đi quá sâu vào việc cài đặt `cert-manager`. Tham kh�
 
 ### Bước 2: Trust CA của IdM
 
-Nếu không trust CA của IdM thì mặc định tất cả các `k8s` distro sẽ không thể gọi vào IdM được với lỗi `x509`. Bắt buộc phải cấu hình cho cụm k8s trust lấy CA của IdM. Sẽ có vài cách cách để cấu hình trust CA cho `cert-manager` như sau:
+Nếu không trust CA của IdM thì mặc định tất cả các `k8s` distro sẽ không thể gọi vào IdM được với lỗi `x509`. Bắt buộc phải cấu hình cho cụm k8s trust lấy CA của IdM. Sẽ có vài cách để cấu hình trust CA cho `cert-manager` như sau:
 
 - Cấu hình trực tiếp trong `ClusterIssuer`/`Issuer`, mỗi lần tạo `ClusterIssuer`/`Issuer` mới là sẽ phải cấu hình lại. Phương pháp này rất tiện nếu bạn chỉ tạo một cái `ClusterIssuer` chung cho toàn bộ cluster.
 - Với OpenShift, nếu bạn cài đặt `cert-manager` operator, có thể inject CA bằng cách tạo ConfigMap và truyền vào trong `CertManager` CR:
@@ -81,7 +81,13 @@ Trong bài viết này, tôi sẽ đề cập đến việc cài đặt CA cho `
 
 Nếu bạn không dùng OpenShift hoặc không đi theo hướng inject CA vào `CertManager` CR, thì bước này sẽ hướng dẫn bạn tạo `ClusterIssuer` chứa CA để `cert-manager` có thể gọi vào IdM.
 
-Để lấy được CA, truy cập URL chứa CA public của IdM, tạo bởi IdM server domain và đường dẫn `/ipa/config/ca.crt`. Từ ví dụ ở trên, URL tới file CA là `https://idm.haivq.local/ipa/config/ca.crt`. Ta tải file này xuống rồi base64 để tiện đưa vào `ClusterIssuer`:
+Để lấy được CA, `ssh` vào máy IdM, lấy nội dung certificate tại `/etc/ipa/ca.crt` và paste vào `ClusterIssuer` cần tạo bằng command sau:
+
+```bash
+base64 -w 0 /etc/ipa/ca.crt
+```
+
+Để cho nhanh, ta có thể `curl` trực tiếp vào máy IdM để lấy `ca.crt` như sau:
 
 ```bash
 curl --insecure https://idm.haivq.local/ipa/config/ca.crt | base64
@@ -161,7 +167,7 @@ objectclass: account, simplesecurityobject, top, nsMemberOf
 privileged: False
 ```
 
-Giờ bạn có thể sử dụng thông tin này để kết nối ứng dụng vào IdM.
+Giờ bạn có thể sử dụng thông tin này để kết nối ứng dụng vào IdM. Với trường hợp Synology, bạn đọc hướng dẫn sau để [NAS join LDAP](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_join?version=7) và [cấu hình LDAP sau khi join](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_configuration?version=7)
 
 > Lưu ý: System account ngay sau khi tạo có quyền hạn rất giới hạn, chỉ phục vụ việc lấy thông tin của user/group thông qua LDAP, thậm chí còn không thể login bằng `kinit`. Giả sử người dùng được sync từ LDAP muốn đổi mật khẩu, họ bắt buộc phải truy cập vào IdM để đổi, hoặc bạn 
 >
@@ -181,7 +187,7 @@ ipa service-add cifs/nas.haivq.local
 ipa-getkeytab -k /tmp/cifs_nas_synology.keytab -p cifs/nas.haivq.local
 ```
 
-Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, giờ bạn có thể đăng nhập vào Samba bằng user/password trên LDAP.
+Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này để đăng kí vào NAS Synology. Sau khi cấu hình xong, giờ bạn có thể đăng nhập vào Samba bằng user/password trên LDAP. Xem [hướng dẫn sau để cấu hình Kerberos trên Synology NAS](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7)
 
 > Lưu ý:
 > - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương ssh key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
@@ -197,9 +203,7 @@ OK giờ bạn đã cấu hình Kerberos vào NAS, và hí hửng thử kết n�
 
 ```powershell
 ksetup /setrealm HAIVQ.LOCAL
-
 ksetup /addkdc HAIVQ.LOCAL idm.haivq.local
-
 ksetup /addkpasswd HAIVQ.LOCAL idm.haivq.local
 ```
 
@@ -211,13 +215,15 @@ runas /netonly /user:haivu@HAIVQ.LOCAL powershell.exe
 Khi cửa sổ PowerShell mới mở ra, chạy lệnh sau để kiểm tra có lấy được thông tin service Samba trên IdM:
 ```powershell
 klist get cifs/nas.haivq.local
-
 net view \\nas.haivq.local
 ```
 
 Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server Samba.
 
-> Lưu ý rằng user phải là `username@REALM` chứ không thể dùng mỗi `username`
+> Lưu ý:
+>
+> - User phải là `username@REALM` chứ không thể dùng mỗi `username`
+> - Nếu vẫn chưa đăng nhập được thì bạn nên restart Windows
 
 # Tổng kết
 
@@ -232,3 +238,8 @@ Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào se
 - [cert-manager documentation | JetStack](https://cert-manager.io/docs/)
   - [kubectl apply](https://cert-manager.io/docs/installation/kubectl/)
   - [HTTP01](https://cert-manager.io/docs/configuration/acme/http01/)
+- [Synology Knowledge Center](https://kb.synology.com/en-global)
+  - [Join a Domain/LDAP](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_join?version=7)
+  - [Configure Domain/LDAP Settings](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_directory_service_configuration?version=7)
+  - [Kerberos Settings](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7)
+  - [How to let LDAP users access data via SMB](https://kb.synology.com/en-global/DSM/tutorial/smb_authentication_for_ldap_users)
