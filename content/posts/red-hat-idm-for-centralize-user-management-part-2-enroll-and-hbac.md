@@ -168,12 +168,12 @@ Như mô tả ở trên, ta có thể hoàn toàn phân quyền trực tiếp ch
 
 **Về phía server:**
 - Host Group `dev-servers` gồm tất cả server dev, tức là bao gồm database, apps, redis và rabbitmq
-- Host Group `prod-postgres-servers`, `prod-rabbit-servers`, `prod-redis-servers`, `prod-haproxy-servers` và `prod-app-servers` gồm tất cả server tương ứng với tên nhóm
+- Host Group `prod-postgres-servers`, `prod-rabbit-servers`, `prod-redis-servers`, `prod-lb-servers` và `prod-app-servers` là các host group chứa server production, bao gồm tất cả server tương ứng với tên nhóm.
 
 Ta có thể phân chia như sau:
 - Tất cả mọi người đều có thể truy cập các server `dev-servers`.
 - Group `sys-admins` có toàn quyền truy cập và chạy tất cả các lệnh tất cả các server.
-- Group `db-admins` có thể truy cập vào nhóm `dev-servers`, `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl restart postgres` hoặc `psql`
+- Group `db-admins` có thể truy cập vào nhóm `prod-postgres-servers`, `prod-redis-servers` và chạy `systemctl` trên các máy production database bằng user `postgres` hoặc `redis`, giả sử `sudo systemctl restart postgres` hoặc `psql`
 - Group `app-lead-devs` được truy cập vào `prod-app-servers` và `prod-rabbit-servers` và tương tác với `systemctl` để deploy, restart app và check status của app nếu cần
 
 Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết kế như vậy sẽ giúp cho các user không chỉ kế thừa quyền truy cập từ group con mà còn kế thừa cả quyền của group cha. Vì vậy để thiết kế chuẩn ta sẽ tạo group như sau:
@@ -181,66 +181,79 @@ Cần để ý rằng, các group trong IdM có thể kế thừa nhau. Thiết 
 - Tạo group `app-lead-devs` sẽ là group con của `app-devs`, thừa kế toàn bộ quyền của group cha.
 - Thêm 1 group cha lớn tên là `project-members`, chứa toàn bộ các group `sys-admins`, `db-admins`, `app-devs`. Không cần phải chứa `app-lead-devs` nữa vì group này đã là con của `app-devs`.
 
+Tương tự về phía host group, ta tạo thêm 2 group sau cho dễ quản lý:
+
+- Host Group `prod-servers` nhằm ám chỉ toàn bộ server production, sẽ chứa toàn bộ các host group production đã tạo ở trên.
+- Host Group `project-server` sẽ chứa `dev-servers` và `prod-servers`, tức toàn bộ server trong project.
+
 ### Thiết lập HBAC và `sudo` rule
 
 Đầu tiên ta phải tạo trước các HBAC Service Groups.
 
-- Service group `common`: gồm các service `cockpit`, `sshd`, cho phép truy cập server bằng [Cockpit](https://cockpit-project.org/running) và `ssh`
-- Service group `admin`: gồm các service `sudo`, `sudo-i`, cho phép chạy `sudo`
+| HBAC Service Group | HBAC Service |
+|---|---|
+| `common` | `cockpit`, `sshd` |
+| `admin` | `sudo`, `sudo-i` |
+
+Sau đó ta cần thêm các `sudo` command group tương ứng:
+
+| Sudo Command Group | Sudo Command |
+|---|---|
+| `postgres-service-commands` | `/usr/bin/systemctl start postgresql.service` |
+| | `/usr/bin/systemctl stop postgresql.service` |
+| | `/usr/bin/systemctl restart postgresql.service` |
+| | `/usr/bin/systemctl reload postgresql.service` |
+| | `/usr/bin/systemctl --no-pager status postgresql.service` |
+| `postgres-admin-commands` | `/usr/bin/psql` |
+| `redis-service-commands` | `/usr/bin/systemctl start redis.service` |
+| | `/usr/bin/systemctl stop redis.service` |
+| | `/usr/bin/systemctl restart redis.service` |
+| | `/usr/bin/systemctl --no-pager status redis.service` |
+| `redis-admin-commands` | `/usr/bin/redis-cli` |
+| `rabbitmq-service-commands` | `/usr/bin/systemctl start rabbitmq-server.service` |
+| | `/usr/bin/systemctl stop rabbitmq-server.service` |
+| | `/usr/bin/systemctl restart rabbitmq-server.service` |
+| | `/usr/bin/systemctl --no-pager status rabbitmq-server.service` |
+| `app-service-commands` | `/usr/bin/systemctl start myapp.service` |
+| | `/usr/bin/systemctl stop myapp.service` |
+| | `/usr/bin/systemctl restart myapp.service` |
+| | `/usr/bin/systemctl --no-pager status myapp.service` |
+| `app-deploy-commands` | `/usr/local/bin/deploy-myapp.sh` |
+
+> Note: Mặc dù trong `sudo` command ghi full path kiểu `/usr/bin/psql`, nhưng nếu path ứng dụng đó của bạn được đặt trong biến môi trường `$PATH`, ví dụ `PATH=/usr/bin:/usr/local/bin:/bin` thì bạn vẫn có thể chạy lệnh `psql` mà không cần full path như thường.
 
 Lúc này ta có thể tạo các rule HBAC như sau:
 
 | Tên                                           | User group        | Host group                                    | Service group     |
 |-----------------------------------------------|-------------------|-----------------------------------------------|-------------------|
-| `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`, `admin`          |
-| `allow_sys_admins_access_all_servers`         | `sys-admins`      | Tất cả host group                             | `common`, `admin` |
+| `allow_project_members_access_dev_servers`    | `project-members` | `dev-servers`                                 | `common`, `admin` |
+| `allow_sys_admins_access_all_servers`         | `sys-admins`      | `project-servers`                             | `common`, `admin` |
 | `allow_db_admins_access_prod_db_servers`      | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` | `common`, `admin` |
-| `allow_app_lead_devs_access_prod_app_servers` | `app-lead-devs` | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
+| `allow_app_lead_devs_access_prod_app_servers` | `app-lead-devs`   | `prod-app-servers`, `prod-rabbit-servers`     | `common`, `admin` |
 
-Tương tự, ta cũng sẽ setup các `sudo` rule nhưng để cho đơn giản, chúng ta tạm thời cho phép `sudo` cho tất cả các command và `run as` anyone: 
+Tương tự, ta cũng sẽ setup các `sudo` rule:
 
-| Tên                                         | User group        | Host group                                    |
-|---------------------------------------------|-------------------|-----------------------------------------------|
-| `allow_project_members_sudo_dev_servers`    | `project-members` | `dev-servers`                                 |
-| `allow_sys_admins_sudo_all_servers`         | `sys-admins`      | Tất cả host group                             |
-| `allow_db_admins_sudo_db_servers`           | `db-admins`       | `prod-postgres-servers`, `prod-redis-servers` |
-| `allow_app_lead_devs_sudo_prod_app_servers` | `app-lead-devs` | `prod-app-servers`, `prod-rabbit-servers`     |
+| Tên Sudo Rule | User Group | Host Group | Sudo Command Group | RunAs User |
+|---|---|---|---|---|
+| `allow_project_members_sudo_dev_servers` | `project-members` | `dev-servers` | ALL | ALL |
+| `allow_sys_admins_sudo_all_servers` | `sys-admins` | `project-servers` | ALL | ALL |
+| `allow_db_admins_manage_postgres_service` | `db-admins` | `prod-postgres-servers` | `postgres-service-commands` | `root` |
+| `allow_db_admins_manage_postgres` | `db-admins` | `prod-postgres-servers` | `postgres-admin-commands` | `postgres` |
+| `allow_db_admins_manage_redis_service` | `db-admins` | `prod-redis-servers` | `redis-service-commands` | `root` |
+| `allow_db_admins_manage_redis` | `db-admins` | `prod-redis-servers` | `redis-admin-commands` | `redis` |
+| `allow_app_lead_devs_manage_rabbitmq` | `app-lead-devs` | `prod-rabbit-servers` | `rabbitmq-service-commands` | `root` |
+| `allow_app_lead_devs_manage_app_service` | `app-lead-devs` | `prod-app-servers` | `app-service-commands` | `root` |
+| `allow_app_lead_devs_deploy_app` | `app-lead-devs` | `prod-app-servers` | `app-deploy-commands` | `appuser` |
 
-Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ không thể tự dưng `ssh` vào bất kì server nào và chọc phá hệ thống, hay một app developer intern có thể `ssh` vào database production để drop mất schema trong PostgreSQL.
+Bằng cách này ta có thể đảm bảo rằng một user ngẫu nhiên sẽ không thể tự dưng `ssh` vào bất kì server nào và chọc phá hệ thống, hay một app developer intern có thể `ssh` vào database production để drop mất schema trong PostgreSQL. Như bạn thấy, cấu hình đảm bảo *least privilege* đau đầu vô cùng. Có lẽ tôi đang hơi vượt quá phạm vi cấu hình homelab rồi thì phải...
 
-Để tổng hợp lại, ta có minh hoạ sau về tương tác giữa user group, HBAC/`sudo` rule và host groups:
+{{< figure 
+    src="/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac/complex.webp"
+    position="center"
+    alt="Đau đầu để cấu hình phân quyền"
+    caption="Đau đầu để cấu hình phân quyền" >}}
 
-```mermaid
----
-title: "Tương tác user - policy - host"
----
-block
-    columns 5
-
-    user_col["User group"] space policy_col["IdM Policy"] space host_col["Host group"]
-
-    members["project-members"] space dev_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space dev["dev-servers"]
-
-    sys["sys-admins"] space sys_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space all_hosts["Tất cả host group trong dự án"]
-
-    db["db-admins"] space db_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space prod_db["prod-postgres-servers, prod-redis-servers"]
-
-    lead["app-lead-devs"] space app_policy["HBAC common + admin · sudo ALL / RunAs ALL"] space prod_app["prod-app-servers, prod-rabbit-servers"]
-
-    members --> dev_policy
-    dev_policy --> dev
-    sys --> sys_policy
-    sys_policy --> all_hosts
-    db --> db_policy
-    db_policy --> prod_db
-    lead --> app_policy
-    app_policy --> prod_app
-
-    classDef header fill:none,stroke:none,color:#ffa86a,font-weight:bold,font-size:18px
-    class user_col,policy_col,host_col header
-```
-
-Để tránh bài viết trở nên dài dòng, bạn vui lòng đọc tài liệu sau để tạo các đối tượng trong bài viết trên UI:
+Để tránh bài viết trở nên dài dòng, bạn vui lòng đọc tài liệu sau để tạo các đối tượng trong bài viết trên UI cho dễ:
   - Tạo user: [Manage user accounts using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_accounts_using_the_idm_web_ui#adding-users-in-the-web-ui)
   - Tạo user group: [Manage user groups in IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_user_groups_in_idm_web_ui#adding-a-user-group-using-idm-web-ui)
   - Tạo host group: [Manage host groups using the IdM Web UI](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/administer-managing_host_groups_using_the_idm_web_ui#creating-host-groups-in-the-idm-web-ui)

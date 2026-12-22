@@ -140,7 +140,7 @@ Giờ muốn ingress tự động lấy certificate từ IdM, bạn có thể th
 
 Vì lõi bên trong của IdM là một Directory Server, bất kì ứng dụng nào có thể kết nối tới IdM thông qua LDAP có thể lấy được danh sách user chứa trong đó. Nhờ vậy thay vì mỗi một ứng dụng ta phải tạo user/password riêng rồi mỗi nơi đổi password một lần, thì chỉ cần tạo user ở trên IdM là tất cả các ứng dụng khác đều tận dụng được thông tin này. Tính năng này rất tiện lợi trong việc quản lý user tập trung và giúp bạn tiết kiệm thời gian và công sức quản lý người dùng ở nhiều ứng dụng khác nhau.
 
-Như ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation.md), anonymous user không thể truy cập vào Directory Server của IdM để lấy danh sách user được nữa. Bạn bắt buộc phải cấp một system account cho dịch vụ khác để truy cập danh sách user.
+Như ở [phần 1](/posts/red-hat-idm-for-centralize-user-management-part-1-installation), anonymous user không thể truy cập vào Directory Server của IdM để lấy danh sách user được nữa. Bạn bắt buộc phải cấp một system account cho dịch vụ khác để truy cập danh sách user.
 
 Giả sử tôi muốn dùng danh sách user trên IdM để làm user trên máy NAS Synology, tôi sẽ sử dụng các command sau để tạo system account:
 
@@ -201,7 +201,7 @@ Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này đ�
 
 OK giờ bạn đã cấu hình Kerberos vào NAS (như tôi là sử dụng Synology) và hí hửng thử kết nối vào NAS bằng username/password đã có trên IdM, nhưng khi thử đăng nhập thì bị lỗi. Bạn sẽ phải cấu hình để Windows xác định được KDC địa chỉ ở đâu thì mới lấy được Kerberos ticket.
 
-> Bạn có thể thắc mắc tại sao Synology đã cấu hình LDAP rồi mà vẫn phải cấu Kerberos trên Windows. Giải thích ngắn gọn cho câu chuyện này là:
+> Bạn có thể thắc mắc tại sao Synology đã cấu hình LDAP rồi mà vẫn phải cấu hình Kerberos trên Windows. Giải thích ngắn gọn cho câu chuyện này là:
 >
 > Thông thường, một ứng dụng có thể sử dụng username và password do người dùng cung cấp để thực hiện LDAP Bind tới Directory Server và xác thực người dùng.
 >
@@ -243,8 +243,8 @@ ksetup /addkpasswd HAIVQ.LOCAL idm.haivq.local
 Sau khi cấu hình xong Realm, theo [hướng dẫn của Microsoft](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ksetup-addkdc), bạn sẽ phải **restart lại Windows** để đảm bảo Windows có thể sử dụng được Realm vừa tạo. Bây giờ bạn đã có thể dùng user trên IdM để đăng nhập vào server SMB.
 
 Sau khi cài đặt xong, mở một cửa sổ terminal và login thử như sau:
-```powershel
-runas /netonly /user:haivu@HAIVQ.LOCAL powershell.exe
+```powershell
+runas /netonly /user:haivq@HAIVQ.LOCAL powershell.exe
 ```
 
 Khi cửa sổ PowerShell mới mở ra, chạy lệnh sau để kiểm tra có lấy được thông tin service Samba trên IdM:
@@ -256,7 +256,7 @@ net view \\nas.haivq.local
 > Lưu ý:
 > - Khi kết nối tới SMB, user phải là `username@REALM` chứ không thể dùng mỗi `username`, ví dụ `haivq@HAIVQ.LOCAL`
 > - Tôi mới thử trên Windows 11 Pro, chưa thử với bản Home. Nếu bạn gặp vấn đề với Windows 11 Home, vui lòng liên hệ với tôi để cập nhật bài blog này
-> - Chỉ có thể sử dụng Kerberos để làm auth cho các dịch vụ như NAS chứ tôi chưa tìm ra cách dùng Kerberos để login Windows.
+> - Tôi chưa tìm ra cách để login Windows mà dùng Kerberos hay LDAP của IdM, nên hiện tại Realm được cấu hình chỉ có thể dùng để xác thực với SMB.
 
 # Tổng kết
 

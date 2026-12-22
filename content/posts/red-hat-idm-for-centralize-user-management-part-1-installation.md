@@ -61,8 +61,9 @@ config:
 ---
 flowchart TB
     Client["RHEL Servers"]
+    Windows["Windows Clients"]
     NAS["Synology NAS"]
-    K8S["Kubernetes/OpenShift"]
+    K8S["OpenShift"]
 
     subgraph IdM["Red Hat IdM"]
         LDAP["389 Directory Server"]
@@ -73,11 +74,22 @@ flowchart TB
 
     Client -->|Identity lookup| LDAP
     Client -->|Authentication| KDC
+    Windows -->|Kerberos tickets| KDC
+    Windows -->|SMB| NAS
     NAS -->|Users and groups| LDAP
     K8S -->|LDAP authentication| LDAP
     K8S -->|ACME| CA
     API --> LDAP
 ```
+
+Cụ thể giải thích các thành phần tương tác với nhau như thế nào, bạn hãy đọc bảng sau:
+
+| Thành phần | Mục đích tích hợp với IdM |
+|---|---|
+| RHEL Servers | Quản lý tập trung login và quyền truy cập. |
+| Windows Clients | Xác thực bằng Kerberos để truy cập SMB trên Synology NAS. |
+| Synology NAS | Tra cứu user, group qua LDAP và xác thực truy cập SMB bằng Kerberos. |
+| OpenShift | Xác thực người dùng qua LDAP và tự động cấp phát, gia hạn certificate qua ACME. |
 
 # Cài đặt IdM
 
@@ -125,8 +137,6 @@ Theo tài liệu ta có thể [sử dụng Ansible](https://docs.redhat.com/en/d
 
 ### Bước 1: Chọn realm và domain phù hợp
 
-
-
 Chọn 1 domain, realm và server hostname mà bạn muốn sử dụng cho IdM. Ví dụ tôi sẽ chọn như sau:
 
 - Server hostname: `idm.haivq.local`
@@ -170,17 +180,19 @@ firewall-cmd --reload
 
 Cấu hình DNS server tới DNS tập trung đã nêu ở trên. Có rất nhiều cách để cấu hình DNS, như dùng `cockpit`, `nmtui`, `nmcli`, sửa trên GNOME UI. Hãy chọn cách mà bạn thấy thuận tiện nhất.
 
-> Lưu ý rằng sửa trực tiếp trong `/etc/resolv.conf` không được khuyến khích vì file này được quản lý bởi `NetworkManager` nên nếu có thay đổi về `NetworkManager` thì nó sẽ ghi đè file `/etc/resolv.conf`.
+> Lưu ý: Sửa trực tiếp trong `/etc/resolv.conf` không được khuyến khích vì file này được quản lý bởi `NetworkManager` nên nếu có thay đổi về `NetworkManager` thì nó sẽ ghi đè file `/etc/resolv.conf`.
 
 Cài đặt hostname của IdM server cho trùng với hostname đã chọn ở trên. Tương tự, hãy chọn cách sửa hostname mà bạn thấy dễ nhất (dùng `nmcli`, `hostnamectl`, `nmtui`). Tôi dedicate luôn con máy hiện tại để làm IdM server nên sửa luôn hostname máy đó cho dễ phân biệt. Trong trường hợp bạn muốn kết hợp 1 server homelab làm nhiều việc thì có thể giữ nguyên tên cũ ví dụ như `home-server-1.haivq.local` cũng được, không nhất thiết phải sửa lại hostname.
 
 > **Lưu ý về hostname của server**:
-> Nhiều người cài đặt máy không quan tâm tới hostname, nhưng việc có một hostname có ý nghĩa sẽ giúp bạn quản trị hạ tầng dễ hơn rất nhiều. Common practice mà tôi hay áp dụng, là sẽ tạo luôn record `A` trỏ IP tới hostname của host và record [`PTR` để reverse DNS query ngược từ IP ra hostname](https://datatracker.ietf.org/doc/html/rfc1035#section-3.5). Trong case này, tôi đã đặt hostname của máy là `idm.haivq.local` ở IP `192.168.1.38`, lúc này tôi sẽ tạo 2 record `A` và `PTR` như sau:
+> Nhiều người cài đặt máy không quan tâm tới hostname, nhưng việc có một hostname có ý nghĩa sẽ giúp bạn quản trị hạ tầng dễ hơn rất nhiều. Common practice mà tôi hay áp dụng, là sẽ tạo luôn record `A` trỏ hostname tới IP của host và record [`PTR` để trỏ ngược từ IP ra hostname](https://datatracker.ietf.org/doc/html/rfc1035#section-3.5). Trong case này, tôi đã đặt hostname của máy là `idm.haivq.local` và IP là `192.168.1.38`, tương ứng tôi sẽ tạo 2 record như sau:
 >
 > ```
 > idm.haivq.local A 192.168.1.38
 > 38.1.168.192.in-addr.arpa PTR idm.haivq.local
 > ```
+>
+> Nếu bạn dùng Mikrotik DNS và tạo record `A`, bạn sẽ không cần phải tạo record `PTR` thủ công nữa vì Mikrotik đã làm việc đó cho bạn
 
 ### Bước 4: Cài đặt IdM
 
@@ -312,7 +324,7 @@ Các common practice ở đây đều không bắt buộc, nhưng khi đã tích
 
 ## Tắt `allow_all` HBAC rule
 
-> Lưu ý rằng sau khi bạn tắt HBAC rule `allow_all` này mà không tạo HBAC rule khác thì không user nào có quyền truy cập bất kì máy chủ nào trong hệ thống. Nếu bạn muốn thử, hãy giữ nguyên HBAC rule này và tắt nó đi ở sau khi bạn đã tạo HBAC rule ở [phần 2]((/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac)).
+> Lưu ý rằng sau khi bạn tắt HBAC rule `allow_all` này mà không tạo HBAC rule khác thì không user nào có quyền truy cập bất kì máy chủ nào trong hệ thống. Nếu bạn muốn thử, hãy giữ nguyên HBAC rule này và tắt nó đi ở sau khi bạn đã tạo HBAC rule ở [phần 2](/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac).
 
 Mặc định IdM có một rule HBAC default là `allow_all`, cho phép **TẤT CẢ** user truy cập vào TẤT CẢ các host đã đăng kí vào. Dù rule `allow_all` này không cho phép người dùng có quyền `sudo`, nhưng vẫn khá nguy hiểm nếu cho phép user có thể login được tất cả các máy. Dùng lệnh sau để tắt rule HBAC này:
 
