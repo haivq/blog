@@ -199,25 +199,12 @@ Sau đó ta cần thêm các `sudo` command group tương ứng:
 
 | Sudo Command Group | Sudo Command |
 |---|---|
-| `postgres-service-commands` | `/usr/bin/systemctl start postgresql.service` |
-| | `/usr/bin/systemctl stop postgresql.service` |
-| | `/usr/bin/systemctl restart postgresql.service` |
-| | `/usr/bin/systemctl reload postgresql.service` |
-| | `/usr/bin/systemctl --no-pager status postgresql.service` |
+| `postgres-service-commands` | `/usr/bin/systemctl start postgresql.service`<br>`/usr/bin/systemctl stop postgresql.service`<br>`/usr/bin/systemctl restart postgresql.service`<br>`/usr/bin/systemctl reload postgresql.service`<br>`/usr/bin/systemctl --no-pager status postgresql.service` |
 | `postgres-admin-commands` | `/usr/bin/psql` |
-| `redis-service-commands` | `/usr/bin/systemctl start redis.service` |
-| | `/usr/bin/systemctl stop redis.service` |
-| | `/usr/bin/systemctl restart redis.service` |
-| | `/usr/bin/systemctl --no-pager status redis.service` |
+| `redis-service-commands` | `/usr/bin/systemctl start redis.service`<br>`/usr/bin/systemctl stop redis.service`<br>`/usr/bin/systemctl restart redis.service`<br>`/usr/bin/systemctl --no-pager status redis.service` |
 | `redis-admin-commands` | `/usr/bin/redis-cli` |
-| `rabbitmq-service-commands` | `/usr/bin/systemctl start rabbitmq-server.service` |
-| | `/usr/bin/systemctl stop rabbitmq-server.service` |
-| | `/usr/bin/systemctl restart rabbitmq-server.service` |
-| | `/usr/bin/systemctl --no-pager status rabbitmq-server.service` |
-| `app-service-commands` | `/usr/bin/systemctl start myapp.service` |
-| | `/usr/bin/systemctl stop myapp.service` |
-| | `/usr/bin/systemctl restart myapp.service` |
-| | `/usr/bin/systemctl --no-pager status myapp.service` |
+| `rabbitmq-service-commands` | `/usr/bin/systemctl start rabbitmq-server.service`<br>`/usr/bin/systemctl stop rabbitmq-server.service`<br>`/usr/bin/systemctl restart rabbitmq-server.service`<br>`/usr/bin/systemctl --no-pager status rabbitmq-server.service` |
+| `app-service-commands` | `/usr/bin/systemctl start myapp.service`<br>`/usr/bin/systemctl stop myapp.service`<br>`/usr/bin/systemctl restart myapp.service`<br>`/usr/bin/systemctl --no-pager status myapp.service` |
 | `app-deploy-commands` | `/usr/local/bin/deploy-myapp.sh` |
 
 > Lưu ý: Khi khai báo Sudo Command trong IdM, ta cần sử dụng đường dẫn đầy đủ tới executable, ví dụ `/usr/bin/psql`. Khi sử dụng, người dùng vẫn có thể chạy `sudo -u postgres psql` nếu `sudo` phân giải được executable tương ứng thông qua biến môi trường `PATH`.
