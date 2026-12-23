@@ -40,7 +40,7 @@ images:
 
 # Hoàn cảnh
 
-Sau khi vào làm Red Hat một thời gian, đột nhiên tôi lại có hứng thú trở lại với việc setup homelab. Từ ý định ban đầu chỉ setup 2 con máy mini PC chạy OCP để làm lab demo cho khách hàng, càng ngày tôi lại càng lún sâu vào cái hố vôi này. Khởi điểm chỉ là lưu catalog ảnh chụp, lưu thêm một vài bộ phim để xem với vợ và làm hub smart home để điều khiển mấy món đồ không tương thích với Homekit, cuối cùng tôi setup luôn cả server media, cài 1 cụm OCP lớn, mua NAS để làm lưu trữ trung tâm và sắm một con router ngon hơn để gánh tải mạng (dù sự thực tôi thấy con Mikrotik hAP ax³ này hiệu năng Wifi 6 quá cùi so với giá thành của nó).
+Sau khi vào làm Red Hat một thời gian, đột nhiên tôi lại có hứng thú trở lại với việc setup homelab. Từ ý định ban đầu chỉ setup 2 con máy mini PC chạy OCP để làm lab demo cho khách hàng, càng ngày tôi lại càng lún sâu vào cái hố vôi này. Khởi điểm chỉ là lưu catalog ảnh chụp, lưu thêm một vài bộ phim để xem với vợ và làm hub smart home để điều khiển mấy món đồ không tương thích với Homekit, cuối cùng tôi setup luôn cả server media, cài 1 cụm OCP lớn, mua NAS để làm lưu trữ trung tâm và sắm một con router ngon hơn để gánh tải mạng (dù sự thực tôi thấy con MikroTik hAP ax³ này hiệu năng Wifi 6 quá cùi so với giá thành của nó).
 
 {{< figure
     src="/posts/project-quay-homelab/homelab.jpeg"
