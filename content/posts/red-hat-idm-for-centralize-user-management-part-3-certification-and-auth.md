@@ -69,7 +69,7 @@ Tôi sẽ không đi quá sâu vào việc cài đặt `cert-manager`. Tham kh�
 
 ### Bước 2: Trust CA của IdM
 
-Nếu không trust CA của IdM thì mặc định tất cả các `k8s` distro sẽ không thể gọi vào IdM được với lỗi `x509`. Bắt buộc phải cấu hình cho cụm k8s trust lấy CA của IdM. Sẽ có vài cách để cấu hình trust CA cho `cert-manager` như sau:
+Nếu không trust CA của IdM thì mặc định tất cả các `cert-manager` sẽ không thể gọi vào IdM được với lỗi `x509`. Bắt buộc phải cấu hình cho để `cert-manager` trust CA của IdM. Sẽ có vài cách để cấu hình trust CA như sau:
 
 - Cấu hình trực tiếp trong `ClusterIssuer`/`Issuer`, mỗi lần tạo `ClusterIssuer`/`Issuer` mới là sẽ phải cấu hình lại. Phương pháp này rất tiện nếu bạn chỉ tạo một cái `ClusterIssuer` chung cho toàn bộ cluster.
 - Với OpenShift, nếu bạn cài đặt `cert-manager` operator, có thể inject CA bằng cách tạo ConfigMap và truyền vào trong `CertManager` CR:
@@ -87,7 +87,7 @@ Nếu bạn không dùng OpenShift hoặc không đi theo hướng inject CA và
 base64 -w 0 /etc/ipa/ca.crt
 ```
 
-Để cho nhanh, ta có thể `curl` trực tiếp vào máy IdM để lấy `ca.crt` như sau:
+Để tiết kiệm thời gian, ta có thể `curl` trực tiếp vào máy IdM để lấy `ca.crt` như sau:
 
 ```bash
 curl --insecure https://idm.haivq.local/ipa/config/ca.crt | base64
@@ -112,13 +112,13 @@ spec:
                 ingressClassName: traefik # lưu ý, tôi sử dụng traefik làm ingress. Nếu bạn sử dụng ingress provider khác, thay thế ingress class vào đây
 ```
 
-Sau khi apply `ClusterIssuer` ở trên, ta describe ra để lấy trạng thái dùng lệnh sau:
+Sau khi apply `ClusterIssuer` ở trên, ta có thể kiểm tra trạng thái bằng lệnh sau:
 
 ```bash
 kubectl describe clusterissuer ipa-acme
 ```
 
-Nếu trạng thái của `ClusterIssuer` trông như sau tức việc đăng kí lên ACME đã thành công và bạn có thể bắt đầu issue certificate từ `ClusterIssuer` này:
+Nếu trạng thái của `ClusterIssuer` trông như sau, tức là việc đăng kí lên ACME đã thành công và bạn có thể bắt đầu issue certificate từ `ClusterIssuer` này:
 
 ```
 Status:
@@ -194,7 +194,7 @@ Lúc này hãy cầm keytab lưu tại `/tmp/cifs_nas_synology.keytab` này đ�
 ticket dành cho dịch vụ SMB, xem [hướng dẫn sau để cấu hình Kerberos trên Synology NAS](https://kb.synology.com/en-global/DSM/help/SMBService/smbservice_kerberos_setting?version=7).
 
 > Lưu ý:
-> - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương ssh key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
+> - Keytab chứa thông tin xác thực của dịch vụ và cần được bảo vệ tương đương `ssh` private key. Không chia sẻ keytab công khai hoặc lưu trữ trong Git repository.
 > - Việc chạy lại `ipa-getkeytab` với cùng service principal theo mặc định có thể khiến keytab đang được sử dụng mất hiệu lực.
 > - Tính năng SMB authentication thông qua Kerberos khi Synology NAS join LDAP directory yêu cầu DSM 7.4 trở lên hoặc DSM Enterprise (PAS).
 

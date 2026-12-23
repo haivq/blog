@@ -33,12 +33,12 @@ images:
 
 # Mở đầu câu chuyện
 
-Câu chuyện bắt đầu từ việc một khách hàng yêu cầu quản lý user tập trung cho toàn bộ RHEL fleet, ngoài ra còn phải quản lý về quyền hạn, về password policy, sâu xa hơn là tích hợp với các hệ thống khác như quản lý login OpenShift, vân vân. Tất cả những tiêu chí trên vô cùng phù hợp với sản phẩm [Red Hat Identity Management](https://access.redhat.com/products/red-hat-identity-management/) (giờ gọi là IdM cho ngắn). Mô tả thì dài dòng, nhưng tôi có thể tóm gọn một vài tính năng của nó ở đây:
+Câu chuyện bắt đầu từ việc một khách hàng yêu cầu quản lý user tập trung cho toàn bộ RHEL fleet, ngoài ra còn phải quản lý về quyền hạn và password policy, sâu xa hơn là tích hợp với các hệ thống khác như quản lý login OpenShift, vân vân. Tất cả những tiêu chí trên vô cùng phù hợp với sản phẩm [Red Hat Identity Management](https://access.redhat.com/products/red-hat-identity-management/) (giờ gọi là IdM cho ngắn). Mô tả thì dài dòng, nhưng tôi có thể tóm gọn một vài tính năng của nó ở đây:
 
-- Quản lý user tập trung: Admin tạo user 1 lần, người dùng có thể sử dụng user đó để đăng nhập vào các máy RHEL đã đăng kí tới IdM server.
-- Quản lý quyền hạn truy cập của user và quyền `sudo` tới từng RHEL host: Admin phân quyền người dùng hoặc một nhóm người dùng truy cập tới từng máy hoặc một nhóm máy, cho phép họ tương tác giới hạn với `sudo`, ví dụ như chỉ cho `sudo systemctl restart postgresql` chẳng hạn.
+- Quản lý user tập trung: Admin tạo user 1 lần, người dùng có thể sử dụng user đó để đăng nhập vào các máy RHEL đã đăng kí với IdM server.
+- Quản lý quyền truy cập của user và quyền `sudo` tới từng RHEL host: Admin phân quyền người dùng hoặc một nhóm người dùng truy cập tới từng máy hoặc một nhóm máy, cho phép họ tương tác giới hạn với `sudo`, chẳng hạn như chỉ cho phép `sudo systemctl restart postgresql`.
 - Cho phép các ứng dụng khác sử dụng IdM làm user database qua [LDAP](https://docs.redhat.com/en/documentation/red_hat_directory_server/13/html/planning_and_designing_directory_server/introduction-to-directory-services#about-ldap): LDAP khá thông dụng rồi, nên các ứng dụng khác có thể chọc vào IdM để lấy ra list user và auth trên list user đó luôn.
-- Cung cấp tính năng cấp certificate và quản lý vòng đời của certificate thông qua Dogtag PKI. Ngoài ra Dogtag còn hỗ trợ [ACME](https://www.rfc-editor.org/info/rfc8555/), tức nếu bạn có [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/) thì có thể tự động issue ra certificate từ IdM mà không cần phải thủ công ngồi renew và cấp lại cert hàng năm nữa.
+- Cung cấp tính năng cấp certificate và quản lý vòng đời của certificate thông qua Dogtag PKI. Ngoài ra, Dogtag còn hỗ trợ [ACME](https://www.rfc-editor.org/info/rfc8555/), tức nếu bạn có [`certbot`](https://certbot.eff.org/) hoặc [`cert-manager`](https://cert-manager.io/) thì có thể tự động issue certificate từ IdM mà không cần phải thủ công ngồi renew và cấp lại cert hàng năm nữa.
 - (và nhiều tính năng khác mà chúng ta sẽ không đề cập đến... vui lòng đọc thêm tại [link này](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/plan-overview_of_idm_and_access_control_in_rhel#introduction-to-idm))
 
 Ban đầu tôi chỉ nghĩ đơn giản rằng, chắc phải có hệ thống lớn lắm thì mới cần một server IdM/LDAP để quản lý user tập trung. Nhưng mọi thứ thay đổi khi tôi nghiên cứu vọc vạch nhiều hơn ở homelab của mình. Hiện tại thì ngoài tôi ra, còn một vài người bạn cũng đang sử dụng homelab. Phần lớn dùng để lưu trữ file chung cho cả nhóm, host server phim, nghe nhạc. Ngoài ra, tôi còn phải nhớ account admin của tất cả các dịch vụ khác nhau, khá là bất tiện khi mỗi lần đăng nhập lại phải mở password app ra để lấy mật khẩu. Từ nhu cầu dùng của cá nhân và bạn bè, tổng hợp lại họ cần:
@@ -51,7 +51,7 @@ Tự dưng tôi lại nghĩ rằng, dựng 1 con IdM nội bộ cũng khá là t
 
 # Mô tả sơ qua kiến trúc IdM
 
-Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây dựng. Tôi xin minh hoạ kiến trúc hệ thống xoay quanh IdM muốn hướng tới như sau:
+Thật là thiếu sót nếu không mô tả mô hình mà chúng ta sắp xây dựng. Tôi xin minh hoạ kiến trúc hệ thống xoay quanh IdM mà tôi muốn hướng tới như sau:
 
 ```mermaid
 ---
@@ -82,7 +82,7 @@ flowchart TB
     API --> LDAP
 ```
 
-Cụ thể giải thích các thành phần tương tác với nhau như thế nào, bạn hãy đọc bảng sau:
+Để hiểu rõ hơn mục đích tích hợp từng thành phần với IdM, bạn có thể tham khảo bảng sau:
 
 | Thành phần | Mục đích tích hợp với IdM |
 |---|---|
@@ -93,16 +93,16 @@ Cụ thể giải thích các thành phần tương tác với nhau như thế n
 
 # Cài đặt IdM
 
-Theo như [documentation của Red Hat](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/install-install_an_idm_server_using_the_cli), thì với mỗi môi trường khác nhau chúng ta sẽ có một cách cài đặt khác nhau. Sau khi khảo sát hạ tầng của mình, mong muốn của tôi sẽ là:
+Theo [documentation của Red Hat](https://docs.redhat.com/en/documentation/identity_management_in_red_hat_enterprise_linux/10/install-install_an_idm_server_using_the_cli), với mỗi môi trường khác nhau chúng ta sẽ có một cách cài đặt khác nhau. Sau khi khảo sát hạ tầng của mình, mong muốn của tôi sẽ là:
 
-  - Tận dụng DNS của Mikrotik làm DNS tập trung, tắt tính năng DNS của IdM
+  - Tận dụng DNS của MikroTik làm DNS tập trung, tắt tính năng DNS của IdM
   - Do homelab chưa có PKI, nên tôi sẽ lấy luôn IdM làm PKI tập trung
 
 Tôi cũng mô tả sơ qua homelab của tôi:
 
   - Một server RHEL 10 được chọn để cài đặt IdM.
-  - DNS tập trung có sẵn trong router của Mikrotik
-  - Một vài server RHEL/Fedora khác để enroll vào IdM để quản lý
+  - DNS tập trung có sẵn trong router của MikroTik
+  - Một vài server RHEL/Fedora khác để enroll vào IdM
   - Một vài ứng dụng hỗ trợ LDAP để đăng kí vào IdM (như [Jellyfin](https://github.com/jellyfin/jellyfin-plugin-ldapauth), [NAS Synology](https://kb.synology.com/en-global/DSM/help/DirectoryServer/ldap_server?version=7))
   - Một cụm OpenShift/Kubernetes đã cài sẵn `cert-manager` ([operator nếu bạn dùng OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/cert-manager-operator-for-red-hat-openshift) hoặc các [phương pháp khác liệt kê trong documentation của `cert-manager`](https://cert-manager.io/docs/installation/)) để kết nối tới ACME server của IdM.
   - Vài máy Windows/Fedora để dùng cá nhân
@@ -180,7 +180,7 @@ firewall-cmd --reload
 
 Cấu hình DNS server tới DNS tập trung đã nêu ở trên. Có rất nhiều cách để cấu hình DNS, như dùng `cockpit`, `nmtui`, `nmcli`, sửa trên GNOME UI. Hãy chọn cách mà bạn thấy thuận tiện nhất.
 
-> Lưu ý: Sửa trực tiếp trong `/etc/resolv.conf` không được khuyến khích vì file này được quản lý bởi `NetworkManager` nên nếu có thay đổi về `NetworkManager` thì nó sẽ ghi đè file `/etc/resolv.conf`.
+> Lưu ý: Không nên sửa trực tiếp file `/etc/resolv.conf` vì file này do `NetworkManager` quản lý và có thể bị ghi đè khi cấu hình mạng thay đổi.
 
 Cài đặt hostname của IdM server cho trùng với hostname đã chọn ở trên. Tương tự, hãy chọn cách sửa hostname mà bạn thấy dễ nhất (dùng `nmcli`, `hostnamectl`, `nmtui`). Tôi dedicate luôn con máy hiện tại để làm IdM server nên sửa luôn hostname máy đó cho dễ phân biệt. Trong trường hợp bạn muốn kết hợp 1 server homelab làm nhiều việc thì có thể giữ nguyên tên cũ ví dụ như `home-server-1.haivq.local` cũng được, không nhất thiết phải sửa lại hostname.
 
@@ -192,7 +192,7 @@ Cài đặt hostname của IdM server cho trùng với hostname đã chọn ở 
 > 38.1.168.192.in-addr.arpa PTR idm.haivq.local
 > ```
 >
-> Nếu bạn dùng Mikrotik DNS và tạo record `A`, bạn sẽ không cần phải tạo record `PTR` thủ công nữa vì Mikrotik đã làm việc đó cho bạn
+> Nếu bạn dùng MikroTik DNS và tạo record `A`, bạn sẽ không cần phải tạo record `PTR` thủ công nữa vì MikroTik đã làm việc đó cho bạn
 
 ### Bước 4: Cài đặt IdM
 
@@ -210,7 +210,7 @@ ipa-server-install \
 
 > Lưu ý: Trong ví dụ này tôi truyền trực tiếp password vào command để minh hoạ các tham số cài đặt. Khi triển khai thực tế, bạn nên cân nhắc sử dụng interactive installation hoặc cơ chế quản lý secret phù hợp để tránh password xuất hiện trong `history`.
 
-Đợi một lúc để installer làm việc của mình. Khi cài xong thì installer cho bạn 1 file danh sách các record DNS, lưu tại `/tmp/ipa.system.records.<random_characters>.db`, mà bạn cần phải đăng kí vào DNS server. Ví dụ nội dung của file DNS record đó như sau:
+Đợi một lúc để installer làm việc của mình. Khi cài xong thì installer cho bạn một file chứa danh sách các record DNS, lưu tại `/tmp/ipa.system.records.<random_characters>.db`, mà bạn cần phải đăng kí vào DNS server. Ví dụ nội dung của file DNS record đó như sau:
 
 ```
 _kerberos-master._tcp.haivq.local. 3600 IN SRV 0 100 88 idm.haivq.local.
@@ -228,12 +228,12 @@ _ldap._tcp.haivq.local. 3600 IN SRV 0 100 389 idm.haivq.local.
 ipa-ca.haivq.local. 3600 IN A 192.168.1.38
 ```
 
-> Lưu ý: File này sẽ yêu cầu bạn phải trỏ các record `URI` mà Một số DNS provider không hỗ trợ (hoặc không hỗ trợ native). Để thêm record `URI`, tìm kiếm documentation từ DNS provider của bạn. Red Hat cũng có documentation về một số DNS provider thông dụng sau:
+> Lưu ý: File này sẽ yêu cầu bạn phải trỏ các record `URI` mà một số DNS provider không hỗ trợ (hoặc không hỗ trợ native). Để thêm record `URI`, tìm kiếm documentation từ DNS provider của bạn. Red Hat cũng có documentation cho vài DNS provider thông dụng sau:
 >
 > - Windows DNS: [KCS 7004658](https://access.redhat.com/kb/7004658)
 > - Infoblox DNS: [KCS 7056567](https://access.redhat.com/kb/7056567)
 >
-> Trong trường hợp của tôi thì DNS của Mikrotik hoàn toàn không hỗ trợ tạo record `URI`. Việc không có record `URI` sẽ khiến `ipa-client` fallback về record `SRV`, có thể dẫn đến việc truy vấn DNS nhiều hơn.
+> Trong trường hợp của tôi thì DNS của MikroTik hoàn toàn không hỗ trợ tạo record `URI`. Việc không có record `URI` sẽ khiến `ipa-client` fallback về record `SRV`, có thể dẫn đến việc truy vấn DNS nhiều hơn.
 
 Sau khi add xong DNS, chạy `ipa-healthcheck` để kiểm tra tình trạng của IdM. Lệnh này cũng sẽ giúp bạn kiểm tra xem bạn đã trỏ đúng các DNS record hay chưa. Trong trường hợp của tôi, `ipa-healthcheck` sẽ report lỗi record `URI` không tồn tại như sau:
 
@@ -320,11 +320,11 @@ Vậy là bạn đã cài đặt xong IdM.
 
 # Một số common practice nên làm ngay sau khi cài đặt
 
-Các common practice ở đây đều không bắt buộc, nhưng khi đã tích hợp một hệ thống quản lý tập trung như IdM, thì đây luôn là target tấn công đầu tiên của cả hạ tầng. Vậy nên có thói quen cài đặt các best practice là một việc tốt.
+Các bước dưới đây đều không bắt buộc. Tuy nhiên, vì IdM quản lý tập trung tài khoản và quyền truy cập của cả hệ thống nên nó cũng trở thành một mục tiêu hấp dẫn đối với kẻ tấn công. Vậy nên tôi thường có thói quen áp dụng một số security best practices ngay sau khi cài đặt.
 
 ## Tắt `allow_all` HBAC rule
 
-> Lưu ý rằng sau khi bạn tắt HBAC rule `allow_all` này mà không tạo HBAC rule khác thì không user nào có quyền truy cập bất kì máy chủ nào trong hệ thống. Nếu bạn muốn thử, hãy giữ nguyên HBAC rule này và tắt nó đi ở sau khi bạn đã tạo HBAC rule ở [phần 2](/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac).
+> Lưu ý rằng sau khi bạn tắt HBAC rule `allow_all` này mà không tạo HBAC rule khác thì không user nào có quyền truy cập bất kì máy chủ nào trong hệ thống. Nếu bạn muốn thử, hãy giữ nguyên HBAC rule này và tắt nó đi sau khi bạn đã tạo HBAC rule ở [phần 2](/posts/red-hat-idm-for-centralize-user-management-part-2-enroll-and-hbac).
 
 Mặc định IdM có một rule HBAC default là `allow_all`, cho phép **TẤT CẢ** user truy cập vào TẤT CẢ các host đã đăng kí vào. Dù rule `allow_all` này không cho phép người dùng có quyền `sudo`, nhưng vẫn khá nguy hiểm nếu cho phép user có thể login được tất cả các máy. Dùng lệnh sau để tắt rule HBAC này:
 
@@ -334,7 +334,7 @@ ipa hbacrule-disable allow_all
 
 ## Chặn anonymous LDAP bind
 
-Mặc định, IdM cho phép anonymous LDAP bind và một số thông tin trong Directory Server có thể được truy vấn mà không cần xác thực. Điều này có thể khiến người dùng chưa uỷ quyền thu thập danh sách tài khoản và một số thông tin khác trong hệ thống.
+Mặc định, IdM cho phép anonymous LDAP bind và một số thông tin trong Directory Server có thể được truy vấn mà không cần xác thực. Điều này có thể khiến người dùng chưa được cấp quyền quyền thu thập danh sách tài khoản và một số thông tin khác trong hệ thống.
 
 Để hạn chế việc này, chúng ta sẽ cấu hình Directory Server chỉ cho phép anonymous access tới Root DSE, chỉ phục vụ việc phát hiện các tính năng và thông tin cơ bản của LDAP server mà thôi.
 
@@ -346,7 +346,7 @@ ldapmodify -x \
   -H ldaps://idm.haivq.local:636
 ```
 
-Lệnh này sẽ đòi password của Directory Server, lưu ý rằng password của IPA admin và Directory Server là khác nhau. Chú ý nhập đúng password nếu bạn đặt password của 2 cái này khác nhau. Nếu nhập đúng password, thì terminal sẽ dừng lại ở 1 dòng trống. Lúc ấy, paste nội dung sau vào để sửa `nsslapd-allow-anonymous-access` attribute:
+Lệnh này sẽ yêu cầu bạn nhập password của Directory Manager (lưu ý rằng đây là tài khoản khác với IPA admin). Sau khi xác thực thành công, terminal sẽ dừng lại ở một dòng trống. Lúc này, hãy paste nội dung sau để thay đổi thuộc tính `nsslapd-allow-anonymous-access`:
 
 ```
 dn: cn=config
